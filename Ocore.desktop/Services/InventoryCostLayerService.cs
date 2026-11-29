@@ -4,8 +4,7 @@ using System.Data.SQLite;
 namespace Ocore.desktop.Services
 {
     /// <summary>
-    /// Handles cost layers for products that do not track batch numbers
-    /// and do not track expiry dates.
+    /// Handles inventory cost layers and historical sale/return cost allocations.
     /// All methods participate in the caller's SQLite transaction.
     /// </summary>
     internal static class InventoryCostLayerService
@@ -802,8 +801,6 @@ WHERE Id=@I AND OriginalQuantity+0.00000001>=RemainingQuantity+@Q;", c, t))
                     throw new InvalidOperationException("بند فاتورة البيع الأصلي غير موجود.");
 
                 int productId = Convert.ToInt32(productValue);
-                if (!IsUntrackedProduct(c, t, productId))
-                    return;
 
                 double originalBatchQuantity;
                 double originalCostAllocationQuantity;
