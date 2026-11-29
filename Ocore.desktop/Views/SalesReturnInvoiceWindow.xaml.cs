@@ -892,7 +892,7 @@ namespace Ocore.desktop.Views
             if (selectedMethod == null)
             {
                 errorMessage =
-                    "اختر وسيلة رد المبلغ المصروف: نقدي أو فيزا أو إنستا باي.";
+                    "اختر وسيلة رد المبلغ المصروف: نقدي أو فيزا أو إنستا باي أو تحويل بنكي.";
 
                 return false;
             }
@@ -902,7 +902,8 @@ namespace Ocore.desktop.Views
 
             if (refundPaymentMethod != "Cash" &&
                 refundPaymentMethod != "Card" &&
-                refundPaymentMethod != "InstaPay")
+                refundPaymentMethod != "InstaPay" &&
+                refundPaymentMethod != "Transfer")
             {
                 errorMessage =
                     "وسيلة الرد المختارة غير صحيحة.";
