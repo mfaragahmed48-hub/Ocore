@@ -1422,10 +1422,11 @@ namespace Ocore.desktop.Services
                         {
                             if (refundPaymentMethod != "Cash" &&
                                 refundPaymentMethod != "Card" &&
-                                refundPaymentMethod != "InstaPay")
+                                refundPaymentMethod != "InstaPay" &&
+                                refundPaymentMethod != "Transfer")
                             {
                                 throw new Exception(
-                                    "اختر وسيلة رد صحيحة: نقدي أو فيزا أو إنستا باي.");
+                                    "اختر وسيلة رد صحيحة: نقدي أو فيزا أو إنستا باي أو تحويل بنكي.");
                             }
                         }
 
