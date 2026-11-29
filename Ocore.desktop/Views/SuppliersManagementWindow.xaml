@@ -219,7 +219,7 @@
                                             Width="80"/>
 
                         <DataGridTemplateColumn Header="التحكم"
-                                                Width="190">
+                                                Width="280">
 
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -233,6 +233,13 @@
                                                 Background="#1976D2"
                                                 Foreground="White"
                                                 Click="EditSupplier_Click"/>
+
+                                        <Button Content="حساب المورد"
+                                                Padding="8,4"
+                                                Margin="3"
+                                                Background="#16865D"
+                                                Foreground="White"
+                                                Click="OpenSupplierAccount_Click"/>
 
                                         <Button Content="تغيير الحالة"
                                                 Padding="8,4"
