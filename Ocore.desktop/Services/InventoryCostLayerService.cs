@@ -283,6 +283,81 @@ VALUES
         }
 
         /// <summary>
+        /// Ensures that a batch has a complete cost-layer balance before a sale.
+        /// Legacy fallback layers are permitted only for untracked products;
+        /// tracked products must already have exact receipt/manual-add cost layers.
+        /// </summary>
+        public static void EnsureSaleCostLayerCoverage(
+            SQLiteConnection c,
+            SQLiteTransaction t,
+            int productId,
+            int batchId,
+            int? activeAuditSessionId)
+        {
+            if (productId <= 0 || batchId <= 0)
+                throw new ArgumentException("بيانات الصنف أو التشغيلة غير صحيحة.");
+
+            if (IsUntrackedProduct(c, t, productId))
+            {
+                EnsureLegacyLayerCoverage(
+                    c, t, productId, batchId, activeAuditSessionId);
+            }
+
+            double batchQuantity;
+            using (var command = new SQLiteCommand(@"
+SELECT Quantity
+FROM Batches
+WHERE Id=@B AND ProductId=@P;", c, t))
+            {
+                command.Parameters.AddWithValue("@B", batchId);
+                command.Parameters.AddWithValue("@P", productId);
+                object value = command.ExecuteScalar();
+                if (value == null || value == DBNull.Value)
+                    throw new InvalidOperationException("التشغيلة غير موجودة للتحقق من تغطية التكلفة.");
+                batchQuantity = Convert.ToDouble(value);
+            }
+
+            double pendingSales = 0;
+            if (activeAuditSessionId.HasValue)
+            {
+                using (var command = new SQLiteCommand(@"
+SELECT COALESCE(SUM(Quantity),0)
+FROM InventoryCountPendingMovements
+WHERE SessionId=@S AND BatchId=@B
+  AND MovementType='Sale'
+  AND ProcessingStatus IN ('Pending','Failed');", c, t))
+                {
+                    command.Parameters.AddWithValue("@S", activeAuditSessionId.Value);
+                    command.Parameters.AddWithValue("@B", batchId);
+                    pendingSales = Convert.ToDouble(command.ExecuteScalar());
+                }
+            }
+
+            double availableQuantity = Math.Round(
+                batchQuantity - pendingSales, 8,
+                MidpointRounding.AwayFromZero);
+            double layeredQuantity;
+            using (var command = new SQLiteCommand(@"
+SELECT COALESCE(SUM(RemainingQuantity),0)
+FROM InventoryCostLayers
+WHERE ProductId=@P AND BatchId=@B AND RemainingQuantity>0;", c, t))
+            {
+                command.Parameters.AddWithValue("@P", productId);
+                command.Parameters.AddWithValue("@B", batchId);
+                layeredQuantity = Convert.ToDouble(command.ExecuteScalar());
+            }
+
+            if (availableQuantity < -0.00000001 ||
+                Math.Abs(layeredQuantity - availableQuantity) > 0.00000001)
+            {
+                throw new InvalidOperationException(
+                    IsUntrackedProduct(c, t, productId)
+                        ? "طبقات تكلفة الصنف غير متطابقة مع رصيد التشغيلة قبل البيع؛ لا يمكن إنشاء تكلفة تقديرية أو استكمال البيع. تم إلغاء الفاتورة."
+                        : "طبقات تكلفة التشغيلة غير مكتملة أو غير متطابقة مع رصيدها؛ لن يتم إنشاء تكلفة تقديرية، وتم إلغاء الفاتورة لحماية دقة الربح.");
+            }
+        }
+
+        /// <summary>
         /// Applies a stock quantity variance to the untracked-product cost layers.
         /// The caller updates Batches.Quantity in the same transaction after this method succeeds.
         /// </summary>
