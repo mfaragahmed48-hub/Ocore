@@ -477,7 +477,8 @@ ORDER BY
                         using (var command = new SQLiteCommand(
                             @"SELECT p.Name,
                              b.BatchNumber,
-                             b.Quantity
+                             b.Quantity,
+                             b.PurchasePrice
                       FROM Batches b
                       INNER JOIN Products p ON p.Id = b.ProductId
                       WHERE b.Id = @BatchId
@@ -502,6 +503,49 @@ ORDER BY
 
                                 oldQuantity = Convert.ToDouble(reader["Quantity"]);
                             }
+                        }
+
+                        double purchaseUnitCost;
+
+                        using (var command = new SQLiteCommand(
+                            @"SELECT PurchasePrice
+                      FROM Batches
+                      WHERE Id = @BatchId AND ProductId = @ProductId;",
+                            connection, transaction))
+                        {
+                            command.Parameters.AddWithValue("@BatchId", batchId);
+                            command.Parameters.AddWithValue("@ProductId", productId);
+
+                            object value = command.ExecuteScalar();
+                            if (value == null || value == DBNull.Value)
+                                throw new InvalidOperationException(
+                                    "تعذر قراءة تكلفة التشغيلة قبل التسوية.");
+
+                            purchaseUnitCost = Convert.ToDouble(value);
+                        }
+
+                        double quantityDelta = Math.Round(
+                            newQuantity - oldQuantity,
+                            8,
+                            MidpointRounding.AwayFromZero);
+
+                        if (Math.Abs(quantityDelta) > 0.00000001)
+                        {
+                            InventoryCostLayerService.ApplyQuantityVariance(
+                                connection,
+                                transaction,
+                                productId,
+                                batchId,
+                                quantityDelta,
+                                purchaseUnitCost,
+                                false,
+                                null,
+                                null,
+                                null,
+                                DateTime.Now.ToString(
+                                    "yyyy-MM-dd HH:mm:ss",
+                                    CultureInfo.InvariantCulture),
+                                reason.Trim());
                         }
 
                         using (var command = new SQLiteCommand(
