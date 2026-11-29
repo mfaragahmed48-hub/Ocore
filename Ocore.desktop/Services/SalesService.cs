@@ -506,6 +506,30 @@ namespace Ocore.desktop.Services
                                 throw new InvalidOperationException(
                                     "أحد مبالغ الدفع يتجاوز صافي الفاتورة.");
 
+                            // في وسائل الدفع المفردة، وسيلة الدفع المختارة
+                            // تحدد أن كامل صافي الفاتورة يُحصّل من هذه الوسيلة.
+                            // لا نعتمد على قيمة قديمة أو غير متزامنة قادمة من الواجهة.
+                            switch (paymentMethod)
+                            {
+                                case "Cash":
+                                    cashAmount = netTotal;
+                                    cardAmount = 0;
+                                    instaPayAmount = 0;
+                                    break;
+
+                                case "Card":
+                                    cashAmount = 0;
+                                    cardAmount = netTotal;
+                                    instaPayAmount = 0;
+                                    break;
+
+                                case "InstaPay":
+                                    cashAmount = 0;
+                                    cardAmount = 0;
+                                    instaPayAmount = netTotal;
+                                    break;
+                            }
+
                             cashPaymentAmount = RoundMoney(cashAmount);
                             cardPaymentAmount = RoundMoney(cardAmount);
                             instaPayPaymentAmount = RoundMoney(instaPayAmount);
