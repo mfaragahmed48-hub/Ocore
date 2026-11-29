@@ -164,6 +164,31 @@ namespace Ocore.desktop.Views
             SupplierNameTextBox.Focus();
         }
 
+        private void OpenSupplierAccount_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            var button = sender as Button;
+            var supplier = button?.DataContext as Supplier;
+            if (supplier == null)
+                return;
+
+            try
+            {
+                var accountWindow = new SupplierAccountWindow(currentUserId, supplier);
+                accountWindow.Owner = this;
+                accountWindow.ShowDialog();
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                MessageBox.Show(ex.Message, "الصلاحيات", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            catch (Exception ex)
+            {
+                Ocore.desktop.ErrorDialog.Show("فتح حساب المورد", ex);
+            }
+        }
+
         private void ChangeSupplierStatus_Click(
             object sender,
             RoutedEventArgs e)
