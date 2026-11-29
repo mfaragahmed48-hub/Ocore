@@ -365,6 +365,12 @@
                     <StackPanel Grid.Column="1" Margin="2">
                         <TextBlock Text="رقم التشغيلة" Style="{StaticResource FieldLabel}"/>
                         <TextBox x:Name="BatchNumberTextBox"/>
+                        <CheckBox x:Name="SplitByBatchNumberCheckBox"
+                                  Content="فصل حسب رقم التشغيلة"
+                                  IsChecked="False"
+                                  FontSize="9"
+                                  Margin="0,3,0,0"
+                                  ToolTip="عند التفعيل، لا يتم دمج التشغيلات التي تختلف في رقم التشغيلة حتى لو تطابق تاريخ الصلاحية."/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Margin="2">

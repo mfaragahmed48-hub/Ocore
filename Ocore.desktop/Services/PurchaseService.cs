@@ -688,7 +688,8 @@ namespace Ocore.desktop.Services
             int userId,
             int supplierId,
             DateTime invoiceDate,
-            List<PurchaseInvoiceItem> items)
+            List<PurchaseInvoiceItem> items,
+            bool splitByBatchNumber = false)
         {
             if (userId <= 0)
                 throw new Exception("رقم المستخدم غير صحيح.");
@@ -955,53 +956,138 @@ namespace Ocore.desktop.Services
                             }
                             else
                             {
-                                using (var command = new SQLiteCommand(@"
-                                    INSERT INTO Batches
-                                    (
-                                        ProductId,
-                                        SupplierId,
-                                        BatchNumber,
-                                        ExpiryDate,
-                                        PurchasePrice,
-                                        Quantity
-                                    )
-                                    VALUES
-                                    (
-                                        @ProductId,
-                                        @SupplierId,
-                                        @BatchNumber,
-                                        @ExpiryDate,
-                                        @PurchasePrice,
-                                        @Quantity
-                                    );
+                                batchId = 0;
 
-                                    SELECT last_insert_rowid();",
-                                    connection, transaction))
+                                // التجميع الافتراضي للصنف ذي الصلاحية يكون حسب الصنف + تاريخ الصلاحية.
+                                // يمكن فصل التشغيلات حسب رقم التشغيلة من شاشة فاتورة الشراء.
+                                if (!string.IsNullOrWhiteSpace(effectiveExpiryDate))
                                 {
-                                    command.Parameters.AddWithValue(
-                                        "@ProductId", item.ProductId);
+                                    using (var findBatchCommand = new SQLiteCommand(@"
+                                        SELECT Id
+                                        FROM Batches
+                                        WHERE ProductId = @ProductId
+                                          AND date(ExpiryDate) = date(@ExpiryDate)
+                                          AND
+                                          (
+                                              @SplitByBatchNumber = 0
+                                              OR TRIM(COALESCE(BatchNumber, '')) =
+                                                 @BatchNumber COLLATE NOCASE
+                                          )
+                                        ORDER BY Id
+                                        LIMIT 1;",
+                                        connection, transaction))
+                                    {
+                                        findBatchCommand.Parameters.AddWithValue(
+                                            "@ProductId", item.ProductId);
+                                        findBatchCommand.Parameters.AddWithValue(
+                                            "@ExpiryDate", effectiveExpiryDate);
+                                        findBatchCommand.Parameters.AddWithValue(
+                                            "@SplitByBatchNumber", splitByBatchNumber ? 1 : 0);
+                                        findBatchCommand.Parameters.AddWithValue(
+                                            "@BatchNumber",
+                                            string.IsNullOrWhiteSpace(effectiveBatchNumber)
+                                                ? ""
+                                                : effectiveBatchNumber.Trim());
 
-                                    command.Parameters.AddWithValue(
-                                        "@SupplierId", supplierId);
+                                        object existingBatchId =
+                                            findBatchCommand.ExecuteScalar();
 
-                                    command.Parameters.AddWithValue(
-                                        "@BatchNumber",
-                                        string.IsNullOrWhiteSpace(item.BatchNumber)
-                                            ? (object)DBNull.Value
-                                            : item.BatchNumber.Trim());
+                                        if (existingBatchId != null &&
+                                            existingBatchId != DBNull.Value)
+                                        {
+                                            batchId = Convert.ToInt32(existingBatchId);
+                                        }
+                                    }
+                                }
 
-                                    command.Parameters.AddWithValue(
-                                        "@ExpiryDate", expiryDate);
+                                if (batchId > 0)
+                                {
+                                    // متوسط تكلفة مرجّح بالكميات، مع مراعاة تأجيل الرصيد أثناء الجرد.
+                                    using (var updateBatchCommand = new SQLiteCommand(@"
+                                        UPDATE Batches
+                                        SET
+                                            PurchasePrice =
+                                                CASE
+                                                    WHEN COALESCE(Quantity, 0) + @IncomingQuantity > 0
+                                                    THEN
+                                                        (
+                                                            COALESCE(Quantity, 0) * COALESCE(PurchasePrice, 0)
+                                                            + @IncomingCost * @IncomingQuantity
+                                                        )
+                                                        /
+                                                        (COALESCE(Quantity, 0) + @IncomingQuantity)
+                                                    ELSE @IncomingCost
+                                                END,
+                                            Quantity =
+                                                CASE
+                                                    WHEN @DeferQuantity = 1 THEN Quantity
+                                                    ELSE COALESCE(Quantity, 0) + @IncomingQuantity
+                                                END
+                                        WHERE Id = @BatchId
+                                          AND ProductId = @ProductId;",
+                                        connection, transaction))
+                                    {
+                                        updateBatchCommand.Parameters.AddWithValue(
+                                            "@IncomingQuantity", totalPackageQuantity);
+                                        updateBatchCommand.Parameters.AddWithValue(
+                                            "@IncomingCost", inventoryPackageCost);
+                                        updateBatchCommand.Parameters.AddWithValue(
+                                            "@DeferQuantity", activeAuditSessionId.HasValue ? 1 : 0);
+                                        updateBatchCommand.Parameters.AddWithValue(
+                                            "@BatchId", batchId);
+                                        updateBatchCommand.Parameters.AddWithValue(
+                                            "@ProductId", item.ProductId);
 
-                                    command.Parameters.AddWithValue(
-                                        "@PurchasePrice", inventoryPackageCost);
+                                        if (updateBatchCommand.ExecuteNonQuery() != 1)
+                                            throw new InvalidOperationException(
+                                                "تعذر تحديث التشغيلة الموجودة عند دمج كمية الشراء.");
+                                    }
+                                }
+                                else
+                                {
+                                    using (var insertBatchCommand = new SQLiteCommand(@"
+                                        INSERT INTO Batches
+                                        (
+                                            ProductId,
+                                            SupplierId,
+                                            BatchNumber,
+                                            ExpiryDate,
+                                            PurchasePrice,
+                                            Quantity
+                                        )
+                                        VALUES
+                                        (
+                                            @ProductId,
+                                            @SupplierId,
+                                            @BatchNumber,
+                                            @ExpiryDate,
+                                            @PurchasePrice,
+                                            @Quantity
+                                        );
 
-                                    command.Parameters.AddWithValue(
-                                        "@Quantity",
-                                        activeAuditSessionId.HasValue ? 0d : totalPackageQuantity);
+                                        SELECT last_insert_rowid();",
+                                        connection, transaction))
+                                    {
+                                        insertBatchCommand.Parameters.AddWithValue(
+                                            "@ProductId", item.ProductId);
+                                        insertBatchCommand.Parameters.AddWithValue(
+                                            "@SupplierId", supplierId);
+                                        insertBatchCommand.Parameters.AddWithValue(
+                                            "@BatchNumber",
+                                            string.IsNullOrWhiteSpace(effectiveBatchNumber)
+                                                ? (object)DBNull.Value
+                                                : effectiveBatchNumber);
+                                        insertBatchCommand.Parameters.AddWithValue(
+                                            "@ExpiryDate", effectiveExpiryDate);
+                                        insertBatchCommand.Parameters.AddWithValue(
+                                            "@PurchasePrice", inventoryPackageCost);
+                                        insertBatchCommand.Parameters.AddWithValue(
+                                            "@Quantity",
+                                            activeAuditSessionId.HasValue ? 0d : totalPackageQuantity);
 
-                                    batchId =
-                                        Convert.ToInt32(command.ExecuteScalar());
+                                        batchId = Convert.ToInt32(
+                                            insertBatchCommand.ExecuteScalar());
+                                    }
                                 }
                             }
 

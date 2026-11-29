@@ -1718,7 +1718,8 @@ namespace Ocore.desktop.Views
                     currentUserId,
                     supplierId,
                     InvoiceDatePicker.SelectedDate.Value,
-                    invoiceItems.ToList());
+                    invoiceItems.ToList(),
+                    SplitByBatchNumberCheckBox.IsChecked == true);
 
                 MessageBox.Show(
                     "تم حفظ فاتورة الشراء بنجاح.\nرقم الفاتورة الداخلي: "
@@ -1740,6 +1741,7 @@ namespace Ocore.desktop.Views
                 UpdateTotal();
 
                 BatchNumberTextBox.Clear();
+                SplitByBatchNumberCheckBox.IsChecked = false;
                 QuantityTextBox.Text = "1";
                 UnitPriceTextBox.Clear();
                 SalePriceTextBox.Clear();
