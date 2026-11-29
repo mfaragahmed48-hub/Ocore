@@ -103,7 +103,7 @@ namespace Ocore.desktop.Views
             }
         }
 
-        private DataTable BuildDisplayTransactions(
+        private DataView BuildDisplayTransactions(
             List<CustomerAccountService.CustomerAccountTransaction> transactions)
         {
             var table = new DataTable();
@@ -126,7 +126,7 @@ namespace Ocore.desktop.Views
                 table.Rows.Add(row);
             }
 
-            return table;
+            return table.DefaultView;
         }
 
         private string GetTransactionTypeDisplay(string transactionType)
