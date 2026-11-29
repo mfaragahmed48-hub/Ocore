@@ -455,6 +455,110 @@ WHERE Id=@I AND RemainingQuantity+0.00000001>=@Q;", c, t))
                     "طبقات التكلفة لا تغطي كمية العجز المطلوب تسويتها؛ تم إلغاء العملية.");
         }
 
+        /// <summary>
+        /// Records the original cost of a manually created batch.
+        /// The layer is created immediately, but can remain unavailable until
+        /// the related inventory-audit movement is processed.
+        /// </summary>
+        public static void RecordManualBatchAddition(
+            SQLiteConnection c, SQLiteTransaction t,
+            int productId, int batchId, double unitCost, double quantity,
+            string createdAt, bool deferUntilAuditMovementProcessed)
+        {
+            if (productId <= 0 || batchId <= 0)
+                throw new ArgumentException("بيانات الصنف أو التشغيلة اليدوية غير صحيحة.");
+            if (double.IsNaN(unitCost) || double.IsInfinity(unitCost) || unitCost < 0)
+                throw new ArgumentOutOfRangeException("unitCost");
+            if (double.IsNaN(quantity) || double.IsInfinity(quantity) || quantity <= 0)
+                throw new ArgumentOutOfRangeException("quantity");
+
+            string timestamp = string.IsNullOrWhiteSpace(createdAt)
+                ? DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss",
+                    System.Globalization.CultureInfo.InvariantCulture)
+                : createdAt;
+
+            int layerId;
+            using (var command = new SQLiteCommand(@"
+INSERT INTO InventoryCostLayers
+(ProductId,BatchId,SourceType,SourceRecordId,SourceItemId,
+ ReceivedAt,UnitCost,OriginalQuantity,RemainingQuantity,CreatedAt)
+VALUES(@P,@B,'ManualAdd',@B,NULL,@D,@C,@Q,
+       CASE WHEN @Defer=1 THEN 0 ELSE @Q END,@D);
+SELECT last_insert_rowid();", c, t))
+            {
+                command.Parameters.AddWithValue("@P", productId);
+                command.Parameters.AddWithValue("@B", batchId);
+                command.Parameters.AddWithValue("@D", timestamp);
+                command.Parameters.AddWithValue("@C", unitCost);
+                command.Parameters.AddWithValue("@Q", quantity);
+                command.Parameters.AddWithValue("@Defer",
+                    deferUntilAuditMovementProcessed ? 1 : 0);
+                layerId = Convert.ToInt32(command.ExecuteScalar());
+            }
+
+            if (!deferUntilAuditMovementProcessed)
+            {
+                InsertCostMovement(c, t, layerId, productId, "ManualAddReceipt",
+                    quantity, unitCost, "Batches", batchId, null,
+                    "إضافة تشغيلة يدوية", timestamp);
+            }
+        }
+
+        /// <summary>
+        /// Activates the exact deferred cost layer created for a manual batch addition.
+        /// </summary>
+        public static void ActivateDeferredManualBatchAddition(
+            SQLiteConnection c, SQLiteTransaction t,
+            int productId, int batchId, double quantity, string createdAt)
+        {
+            if (productId <= 0 || batchId <= 0)
+                throw new ArgumentException("بيانات تفعيل تكلفة التشغيلة اليدوية غير صحيحة.");
+            if (double.IsNaN(quantity) || double.IsInfinity(quantity) || quantity <= 0)
+                throw new ArgumentOutOfRangeException("quantity");
+
+            int layerId;
+            double unitCost;
+            using (var command = new SQLiteCommand(@"
+SELECT Id,UnitCost
+FROM InventoryCostLayers
+WHERE SourceType='ManualAdd'
+  AND SourceRecordId=@B
+  AND ProductId=@P
+  AND BatchId=@B
+LIMIT 1;", c, t))
+            {
+                command.Parameters.AddWithValue("@B", batchId);
+                command.Parameters.AddWithValue("@P", productId);
+                using (var reader = command.ExecuteReader())
+                {
+                    if (!reader.Read())
+                        throw new InvalidOperationException(
+                            "طبقة تكلفة الإضافة اليدوية المؤجلة غير موجودة.");
+                    layerId = Convert.ToInt32(reader["Id"]);
+                    unitCost = Convert.ToDouble(reader["UnitCost"]);
+                }
+            }
+
+            using (var command = new SQLiteCommand(@"
+UPDATE InventoryCostLayers
+SET RemainingQuantity=RemainingQuantity+@Q
+WHERE Id=@I
+  AND OriginalQuantity+0.00000001>=RemainingQuantity+@Q
+  AND RemainingQuantity<=0.00000001;", c, t))
+            {
+                command.Parameters.AddWithValue("@Q", quantity);
+                command.Parameters.AddWithValue("@I", layerId);
+                if (command.ExecuteNonQuery() != 1)
+                    throw new InvalidOperationException(
+                        "تعذر تفعيل طبقة تكلفة الإضافة اليدوية؛ قد تكون الكمية غير مطابقة أو تم تفعيلها سابقًا.");
+            }
+
+            InsertCostMovement(c, t, layerId, productId, "ManualAddReceipt",
+                quantity, unitCost, "Batches", batchId, null,
+                "ترحيل إضافة تشغيلة يدوية بعد انتهاء الجرد",
+                string.IsNullOrWhiteSpace(createdAt) ? "" : createdAt);
+        }
+
         public static void RecordPurchaseReceipt(
             SQLiteConnection connection,
             SQLiteTransaction transaction,
