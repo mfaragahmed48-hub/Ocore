@@ -1002,6 +1002,11 @@ namespace Ocore.desktop.Services
 
                                 if (batchId > 0)
                                 {
+                                    // قبل إضافة الاستلام الجديد، نغطي أي رصيد قديم لا تقابله طبقات تكلفة.
+                                    InventoryCostLayerService.EnsureLegacyLayerCoverage(
+                                        connection, transaction, item.ProductId, batchId,
+                                        activeAuditSessionId);
+
                                     // متوسط تكلفة مرجّح بالكميات، مع مراعاة تأجيل الرصيد أثناء الجرد.
                                     using (var updateBatchCommand = new SQLiteCommand(@"
                                         UPDATE Batches
@@ -1219,7 +1224,6 @@ namespace Ocore.desktop.Services
                                 purchaseItemId = Convert.ToInt32(command.ExecuteScalar());
                             }
 
-                            if (isUntrackedProduct)
                             {
                                 InventoryCostLayerService.RecordPurchaseReceipt(
                                     connection,

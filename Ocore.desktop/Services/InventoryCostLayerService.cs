@@ -157,7 +157,7 @@ WHERE Id = @BatchId
         }
 
 
-        private static void EnsureLegacyLayerCoverage(
+        public static void EnsureLegacyLayerCoverage(
             SQLiteConnection connection,
             SQLiteTransaction transaction,
             int productId,
