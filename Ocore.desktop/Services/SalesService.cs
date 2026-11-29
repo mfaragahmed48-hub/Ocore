@@ -1045,12 +1045,9 @@ WHERE SessionId=@S AND BatchId=@B
 
                 // تأكد من تغطية الرصيد القديم بطبقات تكلفة قبل تسجيل/خصم حركة البيع.
                 // تُراعى المبيعات المعلقة أثناء الجرد حتى لا تُحسب الكمية مرتين.
-                if (isUntrackedProduct)
-                {
-                    InventoryCostLayerService.EnsureLegacyLayerCoverage(
-                        connection, transaction, productId, batchId,
-                        activeAuditSessionId);
-                }
+                InventoryCostLayerService.EnsureSaleCostLayerCoverage(
+                    connection, transaction, productId, batchId,
+                    activeAuditSessionId);
 
                 int allocationId;
                 using (var command = new SQLiteCommand(@"
@@ -1095,13 +1092,10 @@ WHERE Id=@batchId AND ProductId=@productId
                     }
                 }
 
-                if (isUntrackedProduct)
-                {
-                    InventoryCostLayerService.AllocateSaleCostLayers(
-                        connection, transaction, productId, batchId,
-                        allocationId, invoiceItemId, quantityToTake,
-                        availableQuantity, createdAt);
-                }
+                InventoryCostLayerService.AllocateSaleCostLayers(
+                    connection, transaction, productId, batchId,
+                    allocationId, invoiceItemId, quantityToTake,
+                    availableQuantity, createdAt);
 
                 allocatedTotal = Math.Round(
                     allocatedTotal + quantityToTake, 8);
