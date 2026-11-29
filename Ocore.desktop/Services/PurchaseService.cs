@@ -689,7 +689,9 @@ namespace Ocore.desktop.Services
             int supplierId,
             DateTime invoiceDate,
             List<PurchaseInvoiceItem> items,
-            bool splitByBatchNumber = false)
+            bool splitByBatchNumber = false,
+            double paidAmount = 0,
+            string paymentMethod = "")
         {
             if (userId <= 0)
                 throw new Exception("رقم المستخدم غير صحيح.");
@@ -707,6 +709,12 @@ namespace Ocore.desktop.Services
             if (items == null || items.Count == 0)
                 throw new Exception(
                     "يجب إضافة صنف واحد على الأقل للفاتورة.");
+
+            paidAmount = RoundMoney(paidAmount);
+            paymentMethod = (paymentMethod ?? "").Trim();
+
+            if (IsInvalidNumber(paidAmount) || paidAmount < 0)
+                throw new ArgumentException("المبلغ المدفوع غير صحيح.");
 
             using (var connection = new SQLiteConnection(connectionString))
             {
@@ -815,6 +823,23 @@ namespace Ocore.desktop.Services
                         }
 
                         invoiceTotal = RoundMoney(invoiceTotal);
+
+                        if (paidAmount > invoiceTotal)
+                            throw new InvalidOperationException(
+                                "المبلغ المدفوع لا يمكن أن يتجاوز إجمالي فاتورة الشراء.");
+
+                        if (paidAmount > 0 &&
+                            paymentMethod != "Cash" &&
+                            paymentMethod != "Card" &&
+                            paymentMethod != "InstaPay" &&
+                            paymentMethod != "BankTransfer")
+                        {
+                            throw new ArgumentException(
+                                "يجب اختيار وسيلة دفع صحيحة للمبلغ المدفوع.");
+                        }
+
+                        if (paidAmount == 0)
+                            paymentMethod = "";
 
                         string invoiceNumber =
                             "PUR-" +
@@ -1263,6 +1288,86 @@ namespace Ocore.desktop.Services
                                     "@ProductId", item.ProductId);
 
                                 command.ExecuteNonQuery();
+                            }
+                        }
+
+                        // تسجيل مديونية فاتورة الشراء في دفتر المورد داخل نفس معاملة الفاتورة.
+                        using (var accountCommand = new SQLiteCommand(@"
+                            INSERT INTO SupplierAccountTransactions
+                            (
+                                SupplierId, TransactionType, Amount, ReferenceType,
+                                ReferenceId, PaymentMethod, ReferenceNumber, Notes,
+                                UserId, TransactionDate, CreatedAt
+                            )
+                            VALUES
+                            (
+                                @SupplierId, 'PurchaseInvoice', @Amount, 'PurchaseInvoice',
+                                @ReferenceId, '', @ReferenceNumber, @Notes,
+                                @UserId, @TransactionDate, @CreatedAt
+                            );",
+                            connection, transaction))
+                        {
+                            accountCommand.Parameters.AddWithValue("@SupplierId", supplierId);
+                            accountCommand.Parameters.AddWithValue("@Amount", invoiceTotal);
+                            accountCommand.Parameters.AddWithValue("@ReferenceId", invoiceId);
+                            accountCommand.Parameters.AddWithValue("@ReferenceNumber", invoiceNumber);
+                            accountCommand.Parameters.AddWithValue("@Notes", "إثبات إجمالي فاتورة الشراء");
+                            accountCommand.Parameters.AddWithValue("@UserId", userId);
+                            accountCommand.Parameters.AddWithValue("@TransactionDate", invoiceDateText + " 00:00:00");
+                            accountCommand.Parameters.AddWithValue("@CreatedAt", createdAt);
+                            accountCommand.ExecuteNonQuery();
+                        }
+
+                        // تسجيل الدفعة عند إنشاء الفاتورة وتخصيصها لها في نفس المعاملة.
+                        if (paidAmount > 0)
+                        {
+                            int paymentTransactionId;
+
+                            using (var paymentCommand = new SQLiteCommand(@"
+                                INSERT INTO SupplierAccountTransactions
+                                (
+                                    SupplierId, TransactionType, Amount, ReferenceType,
+                                    ReferenceId, PaymentMethod, ReferenceNumber, Notes,
+                                    UserId, TransactionDate, CreatedAt
+                                )
+                                VALUES
+                                (
+                                    @SupplierId, 'Payment', @Amount, 'PurchaseInvoicePayment',
+                                    @ReferenceId, @PaymentMethod, @ReferenceNumber, @Notes,
+                                    @UserId, @TransactionDate, @CreatedAt
+                                );
+
+                                SELECT last_insert_rowid();",
+                                connection, transaction))
+                            {
+                                paymentCommand.Parameters.AddWithValue("@SupplierId", supplierId);
+                                paymentCommand.Parameters.AddWithValue("@Amount", -paidAmount);
+                                paymentCommand.Parameters.AddWithValue("@ReferenceId", invoiceId);
+                                paymentCommand.Parameters.AddWithValue("@PaymentMethod", paymentMethod);
+                                paymentCommand.Parameters.AddWithValue("@ReferenceNumber", invoiceNumber);
+                                paymentCommand.Parameters.AddWithValue("@Notes", "دفعة مسجلة عند إنشاء فاتورة الشراء");
+                                paymentCommand.Parameters.AddWithValue("@UserId", userId);
+                                paymentCommand.Parameters.AddWithValue("@TransactionDate", invoiceDateText + " 00:00:00");
+                                paymentCommand.Parameters.AddWithValue("@CreatedAt", createdAt);
+                                paymentTransactionId = Convert.ToInt32(paymentCommand.ExecuteScalar());
+                            }
+
+                            using (var allocationCommand = new SQLiteCommand(@"
+                                INSERT INTO SupplierPaymentAllocations
+                                (
+                                    PaymentTransactionId, PurchaseInvoiceId, Amount, CreatedAt
+                                )
+                                VALUES
+                                (
+                                    @PaymentTransactionId, @PurchaseInvoiceId, @Amount, @CreatedAt
+                                );",
+                                connection, transaction))
+                            {
+                                allocationCommand.Parameters.AddWithValue("@PaymentTransactionId", paymentTransactionId);
+                                allocationCommand.Parameters.AddWithValue("@PurchaseInvoiceId", invoiceId);
+                                allocationCommand.Parameters.AddWithValue("@Amount", paidAmount);
+                                allocationCommand.Parameters.AddWithValue("@CreatedAt", createdAt);
+                                allocationCommand.ExecuteNonQuery();
                             }
                         }
 
