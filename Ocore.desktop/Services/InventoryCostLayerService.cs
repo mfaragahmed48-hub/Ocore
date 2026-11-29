@@ -431,8 +431,15 @@ WHERE ProductId=@P AND BatchId=@B AND RemainingQuantity>0;", c, t))
             if (expectedLayerQuantity < -0.00000001 ||
                 Math.Abs(layeredQuantity - expectedLayerQuantity) > 0.00000001)
                 throw new InvalidOperationException(
-                    "لا يمكن تسوية المخزون لأن طبقات التكلفة الحالية لا تطابق رصيد التشغيلة بعد استبعاد المبيعات المعلقة. " +
-                    "يجب مراجعة حركة المخزون والتكلفة أولاً.");
+                    "لا يمكن تسوية المخزون لأن طبقات التكلفة لا تطابق الرصيد. " +
+                    "بيانات التشخيص: ProductId=" + productId.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                    ", BatchId=" + batchId.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                    ", رصيد التشغيلة=" + batchQuantity.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture) +
+                    ", المبيعات المعلقة=" + pendingSales.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture) +
+                    ", الرصيد المتوقع للطبقات=" + expectedLayerQuantity.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture) +
+                    ", مجموع الطبقات الحالية=" + layeredQuantity.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture) +
+                    ", الفرق=" + (layeredQuantity - expectedLayerQuantity).ToString("0.########", System.Globalization.CultureInfo.InvariantCulture) +
+                    ". يجب مراجعة حركة المخزون والتكلفة أولاً.");
 
             string sourceType = countVariance ? "CountVariance" : "Adjustment";
             string movementType = countVariance
