@@ -2938,6 +2938,12 @@ WHERE Id=@I;", c, t))
                             if (command.ExecuteNonQuery() != 1)
                                 throw new InvalidOperationException("تعذر إضافة الكمية إلى التشغيلة اليدوية.");
                         }
+
+                        // Activate the matching deferred cost layer in the same savepoint
+                        // and transaction as the pending stock movement.
+                        InventoryCostLayerService.ActivateDeferredManualBatchAddition(
+                            c, t, movement.ProductId, movement.BatchId,
+                            movement.Quantity, Now());
                     }
                     else if (movement.MovementType == "Sale" &&
                              movement.SourceTable == "SalesInvoiceBatchAllocations")
