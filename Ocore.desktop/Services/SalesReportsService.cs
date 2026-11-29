@@ -96,23 +96,22 @@ AND sr.CreatedAt < @ToDate;";
                 // تكلفة الكميات المباعة خلال الفترة.
                 string costSql = @"
 SELECT COALESCE(SUM(
-    CASE WHEN EXISTS
-    (
-        SELECT 1 FROM SalesInvoiceCostAllocations sca
-        WHERE sca.InvoiceBatchAllocationId=a.Id
-    )
-    THEN COALESCE((
-        SELECT SUM(sca.Quantity * sca.UnitCost)
-        FROM SalesInvoiceCostAllocations sca
-        WHERE sca.InvoiceBatchAllocationId=a.Id
-    ),0)
-    ELSE a.Quantity * b.PurchasePrice
+    CASE
+        WHEN COALESCE(ipt.TrackBatchNumber,1)=0
+         AND COALESCE(ipt.TrackExpiryDate,1)=0
+        THEN COALESCE((
+            SELECT SUM(sca.Quantity * sca.UnitCost)
+            FROM SalesInvoiceCostAllocations sca
+            WHERE sca.InvoiceBatchAllocationId=a.Id
+        ),0)
+        ELSE a.Quantity * b.PurchasePrice
     END
 ),0)
 FROM SalesInvoiceBatchAllocations a
 INNER JOIN SalesInvoiceItems si ON si.Id = a.InvoiceItemId
 INNER JOIN SalesInvoices inv ON inv.Id = si.InvoiceId
 INNER JOIN Batches b ON b.Id = a.BatchId
+LEFT JOIN InventoryProductTracking ipt ON ipt.ProductId=si.ProductId
 WHERE inv.Status = 'Completed'
 AND inv.CreatedAt >= @FromDate
 AND inv.CreatedAt < @ToDate;";
@@ -126,23 +125,24 @@ AND inv.CreatedAt < @ToDate;";
                 // عكس تكلفة المرتجعات التي أعيدت فعليًا إلى المخزون فقط.
                 string returnedCostSql = @"
 SELECT COALESCE(SUM(
-    CASE WHEN EXISTS
-    (
-        SELECT 1 FROM SalesReturnCostAllocations rca
-        WHERE rca.ReturnBatchAllocationId=a.Id
-    )
-    THEN COALESCE((
-        SELECT SUM(rca.Quantity * rca.UnitCost)
-        FROM SalesReturnCostAllocations rca
-        WHERE rca.ReturnBatchAllocationId=a.Id AND rca.Restocked=1
-    ),0)
-    ELSE a.Quantity * b.PurchasePrice
+    CASE
+        WHEN COALESCE(ipt.TrackBatchNumber,1)=0
+         AND COALESCE(ipt.TrackExpiryDate,1)=0
+        THEN COALESCE((
+            SELECT SUM(rca.Quantity * rca.UnitCost)
+            FROM SalesReturnCostAllocations rca
+            WHERE rca.ReturnBatchAllocationId=a.Id
+              AND rca.Restocked=1
+        ),0)
+        ELSE a.Quantity * b.PurchasePrice
     END
 ),0)
 FROM SalesReturnBatchAllocations a
 INNER JOIN SalesReturnItems sri ON sri.Id = a.ReturnItemId
 INNER JOIN SalesReturns sr ON sr.Id = sri.ReturnId
+INNER JOIN SalesInvoiceItems si ON si.Id=sri.InvoiceItemId
 INNER JOIN Batches b ON b.Id = a.BatchId
+LEFT JOIN InventoryProductTracking ipt ON ipt.ProductId=si.ProductId
 WHERE sr.Status = 'Completed'
 AND sr.CreatedAt >= @FromDate
 AND sr.CreatedAt < @ToDate
@@ -173,33 +173,33 @@ AND CreatedAt < @ToDate;";
 SELECT COUNT(*)
 FROM SalesInvoiceItems si
 INNER JOIN SalesInvoices inv ON inv.Id = si.InvoiceId
+LEFT JOIN InventoryProductTracking ipt ON ipt.ProductId=si.ProductId
 WHERE inv.Status = 'Completed'
 AND inv.CreatedAt >= @FromDate
 AND inv.CreatedAt < @ToDate
 AND (
     si.PackageQuantity <= 0
+    OR ipt.ProductId IS NULL
     OR ABS(
-        si.PackageQuantity - COALESCE(
-            (SELECT SUM(a.Quantity)
-             FROM SalesInvoiceBatchAllocations a
-             WHERE a.InvoiceItemId = si.Id), 0
-        )
+        si.PackageQuantity - COALESCE((
+            SELECT SUM(a.Quantity)
+            FROM SalesInvoiceBatchAllocations a
+            WHERE a.InvoiceItemId=si.Id
+        ),0)
     ) > 0.000001
-    OR EXISTS
-    (
-        SELECT 1 FROM SalesInvoiceBatchAllocations a
-        WHERE a.InvoiceItemId=si.Id
-          AND EXISTS
-          (
-              SELECT 1 FROM SalesInvoiceCostAllocations sca
-              WHERE sca.InvoiceBatchAllocationId=a.Id
-          )
-          AND ABS(
-              a.Quantity - COALESCE((
-                  SELECT SUM(sca.Quantity) FROM SalesInvoiceCostAllocations sca
+    OR (
+        COALESCE(ipt.TrackBatchNumber,1)=0
+        AND COALESCE(ipt.TrackExpiryDate,1)=0
+        AND EXISTS (
+            SELECT 1
+            FROM SalesInvoiceBatchAllocations a
+            WHERE a.InvoiceItemId=si.Id
+              AND ABS(a.Quantity-COALESCE((
+                  SELECT SUM(sca.Quantity)
+                  FROM SalesInvoiceCostAllocations sca
                   WHERE sca.InvoiceBatchAllocationId=a.Id
-              ),0)
-          ) > 0.000001
+              ),0)) > 0.000001
+        )
     )
 );";
 
@@ -215,35 +215,34 @@ AND (
 SELECT COUNT(*)
 FROM SalesReturnItems sri
 INNER JOIN SalesReturns sr ON sr.Id = sri.ReturnId
+INNER JOIN SalesInvoiceItems si ON si.Id=sri.InvoiceItemId
+LEFT JOIN InventoryProductTracking ipt ON ipt.ProductId=si.ProductId
 WHERE sr.Status = 'Completed'
 AND sr.CreatedAt >= @FromDate
 AND sr.CreatedAt < @ToDate
 AND (
     sri.PackageQuantity <= 0
+    OR ipt.ProductId IS NULL
     OR ABS(
-        sri.PackageQuantity - COALESCE(
-            (SELECT SUM(a.Quantity)
-             FROM SalesReturnBatchAllocations a
-             WHERE a.ReturnItemId = sri.Id), 0
-        )
+        sri.PackageQuantity - COALESCE((
+            SELECT SUM(a.Quantity)
+            FROM SalesReturnBatchAllocations a
+            WHERE a.ReturnItemId=sri.Id
+        ),0)
     ) > 0.000001
-    OR EXISTS
-    (
-        SELECT 1 FROM SalesReturnBatchAllocations rba
-        WHERE rba.ReturnItemId=sri.Id
-          AND EXISTS
-          (
-              SELECT 1 FROM SalesInvoiceBatchAllocations sba
-              INNER JOIN SalesInvoiceCostAllocations sca
-                  ON sca.InvoiceBatchAllocationId=sba.Id
-              WHERE sba.InvoiceItemId=sri.InvoiceItemId AND sba.BatchId=rba.BatchId
-          )
-          AND ABS(
-              rba.Quantity - COALESCE((
-                  SELECT SUM(rca.Quantity) FROM SalesReturnCostAllocations rca
+    OR (
+        COALESCE(ipt.TrackBatchNumber,1)=0
+        AND COALESCE(ipt.TrackExpiryDate,1)=0
+        AND EXISTS (
+            SELECT 1
+            FROM SalesReturnBatchAllocations rba
+            WHERE rba.ReturnItemId=sri.Id
+              AND ABS(rba.Quantity-COALESCE((
+                  SELECT SUM(rca.Quantity)
+                  FROM SalesReturnCostAllocations rca
                   WHERE rca.ReturnBatchAllocationId=rba.Id
-              ),0)
-          ) > 0.000001
+              ),0)) > 0.000001
+        )
     )
 );";
 
