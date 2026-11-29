@@ -1109,6 +1109,9 @@ namespace Ocore.desktop.Views
                 case "InstaPay":
                     return "إنستا باي";
 
+                case "Transfer":
+                    return "تحويل بنكي";
+
                 default:
                     return "غير محدد";
             }
