@@ -91,6 +91,24 @@ namespace Ocore.desktop.Services
                                 THEN COALESCE(sr.TaxableAmount, 0)
                                    + COALESCE(sr.VatAmount, 0)
                                    + COALESCE(sr.ScheduleTaxAmount, 0)
+                            WHEN COALESCE(sr.TaxStatus, 'Legacy') = 'Mixed'
+                                THEN COALESCE(
+                                    (
+                                        SELECT SUM(
+                                            CASE
+                                                WHEN COALESCE(sri.TaxStatus, 'Legacy') = 'Calculated'
+                                                    THEN COALESCE(sri.TaxableAmount, 0)
+                                                       + COALESCE(sri.VatAmount, 0)
+                                                       + COALESCE(sri.ScheduleTaxAmount, 0)
+                                                ELSE COALESCE(sri.Total, 0)
+                                                   - COALESCE(sri.DiscountAmount, 0)
+                                            END
+                                        )
+                                        FROM SalesReturnItems sri
+                                        WHERE sri.ReturnId = sr.Id
+                                    ),
+                                    COALESCE(sr.Total, 0) - COALESCE(sr.DiscountAmount, 0)
+                                )
                             ELSE COALESCE(sr.Total, 0)
                                - COALESCE(sr.DiscountAmount, 0)
                         END AS AccountingTotal,
