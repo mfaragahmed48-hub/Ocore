@@ -1178,9 +1178,15 @@ namespace Ocore.desktop.Services
                             connection, transaction, userId);
 
                         string invoiceNumber;
+                        int? customerId = null;
+                        bool invoiceFullyPaid = false;
 
                         using (var command = new SQLiteCommand(@"
-                            SELECT InvoiceNumber
+                            SELECT
+                                InvoiceNumber,
+                                CustomerId,
+                                PaymentStatus,
+                                RemainingAmount
                             FROM SalesInvoices
                             WHERE Id = @InvoiceId
                               AND Status = 'Completed';",
@@ -1189,15 +1195,35 @@ namespace Ocore.desktop.Services
                             command.Parameters.AddWithValue(
                                 "@InvoiceId", invoiceId);
 
-                            object result = command.ExecuteScalar();
-
-                            if (result == null || result == DBNull.Value)
+                            using (var reader = command.ExecuteReader())
                             {
-                                throw new Exception(
-                                    "فاتورة البيع غير موجودة أو غير مكتملة.");
-                            }
+                                if (!reader.Read())
+                                {
+                                    throw new Exception(
+                                        "فاتورة البيع غير موجودة أو غير مكتملة.");
+                                }
 
-                            invoiceNumber = Convert.ToString(result);
+                                invoiceNumber = Convert.ToString(
+                                    reader["InvoiceNumber"]);
+
+                                customerId = reader.IsDBNull(
+                                    reader.GetOrdinal("CustomerId"))
+                                    ? (int?)null
+                                    : Convert.ToInt32(reader["CustomerId"]);
+
+                                string paymentStatus = Convert.ToString(
+                                    reader["PaymentStatus"]);
+
+                                decimal invoiceRemainingAmount =
+                                    Convert.ToDecimal(reader["RemainingAmount"]);
+
+                                invoiceFullyPaid =
+                                    string.Equals(
+                                        paymentStatus,
+                                        "Paid",
+                                        StringComparison.OrdinalIgnoreCase) ||
+                                    invoiceRemainingAmount <= 0.00000001m;
+                            }
                         }
 
                         var usedInvoiceItems = new HashSet<int>();
@@ -1327,6 +1353,53 @@ namespace Ocore.desktop.Services
                                 "مبلغ الرد الفعلي لا يمكن أن يكون أكبر من صافي القيمة المحاسبية للمرتجع.");
                         }
 
+                        // في الفاتورة المدفوعة بالكامل يختار الكاشير مبلغ الرد الفعلي.
+                        // في الفاتورة الآجلة أو المدفوعة جزئياً تُسوى مديونية العميل أولاً.
+                        if (customerId.HasValue &&
+                            !invoiceFullyPaid &&
+                            returnAccountingTotal > 0m)
+                        {
+                            decimal customerBalance;
+
+                            using (var command = new SQLiteCommand(@"
+                                SELECT COALESCE(SUM(Amount), 0)
+                                FROM CustomerAccountTransactions
+                                WHERE CustomerId = @CustomerId;",
+                                connection, transaction))
+                            {
+                                command.Parameters.AddWithValue(
+                                    "@CustomerId", customerId.Value);
+
+                                customerBalance = Convert.ToDecimal(
+                                    command.ExecuteScalar());
+                            }
+
+                            decimal maximumRefundAmount =
+                                returnAccountingTotal - customerBalance;
+
+                            if (maximumRefundAmount < 0m)
+                                maximumRefundAmount = 0m;
+
+                            if (maximumRefundAmount > returnAccountingTotal)
+                                maximumRefundAmount = returnAccountingTotal;
+
+                            maximumRefundAmount = Math.Round(
+                                maximumRefundAmount,
+                                2,
+                                MidpointRounding.AwayFromZero);
+
+                            if (Convert.ToDecimal(refundAmount) >
+                                maximumRefundAmount + 0.00000001m)
+                            {
+                                throw new Exception(
+                                    "لا يمكن صرف هذا المبلغ قبل تسوية مديونية العميل. " +
+                                    "أقصى مبلغ يمكن رده فعلياً بعد خصم المديونية هو " +
+                                    maximumRefundAmount.ToString(
+                                        "0.00",
+                                        CultureInfo.InvariantCulture) +
+                                    " جنيه. ويمكن ترك المبلغ المتبقي رصيداً لصالح العميل.");
+                            }
+                        }
 
                         if (double.IsNaN(returnTotal) ||
                             double.IsInfinity(returnTotal))
@@ -1524,6 +1597,22 @@ namespace Ocore.desktop.Services
                                 createdAt);
                         }
 
+                        if (customerId.HasValue)
+                        {
+                            SaveCustomerAccountReturnTransactions(
+                                connection,
+                                transaction,
+                                customerId.Value,
+                                returnId,
+                                returnNumber,
+                                returnAccountingTotal,
+                                refundAmount,
+                                refundPaymentMethod,
+                                userId,
+                                createdAt,
+                                shiftId);
+                        }
+
                         using (var command = new SQLiteCommand(@"
                             INSERT INTO AuditLogs
                             (
@@ -1604,6 +1693,139 @@ namespace Ocore.desktop.Services
             }
         }
 
+
+        private void SaveCustomerAccountReturnTransactions(
+            SQLiteConnection connection,
+            SQLiteTransaction transaction,
+            int customerId,
+            int returnId,
+            string returnNumber,
+            decimal returnAccountingTotal,
+            double refundAmount,
+            string refundPaymentMethod,
+            int userId,
+            string createdAt,
+            int shiftId)
+        {
+            if (customerId <= 0 || returnId <= 0)
+                throw new InvalidOperationException(
+                    "بيانات حركة حساب العميل للمرتجع غير صحيحة.");
+
+            if (returnAccountingTotal <= 0m)
+                return;
+
+            // قيد كامل قيمة المرتجع: يخفض المديونية أو ينشئ رصيداً لصالح العميل.
+            using (var command = new SQLiteCommand(@"
+                INSERT INTO CustomerAccountTransactions
+                (
+                    CustomerId,
+                    TransactionType,
+                    Amount,
+                    ReferenceType,
+                    ReferenceId,
+                    PaymentMethod,
+                    ReferenceNumber,
+                    Notes,
+                    UserId,
+                    CreatedAt,
+                    ShiftId
+                )
+                VALUES
+                (
+                    @CustomerId,
+                    'SalesReturn',
+                    @Amount,
+                    'SalesReturn',
+                    @ReturnId,
+                    '',
+                    @ReferenceNumber,
+                    @Notes,
+                    @UserId,
+                    @CreatedAt,
+                    @ShiftId
+                );",
+                connection, transaction))
+            {
+                command.Parameters.AddWithValue(
+                    "@CustomerId", customerId);
+                command.Parameters.AddWithValue(
+                    "@Amount", -Convert.ToDouble(returnAccountingTotal));
+                command.Parameters.AddWithValue(
+                    "@ReturnId", returnId);
+                command.Parameters.AddWithValue(
+                    "@ReferenceNumber", returnNumber);
+                command.Parameters.AddWithValue(
+                    "@Notes", "تخفيض مديونية/إثبات رصيد من مرتجع بيع رقم " +
+                              returnNumber);
+                command.Parameters.AddWithValue(
+                    "@UserId", userId);
+                command.Parameters.AddWithValue(
+                    "@CreatedAt", createdAt);
+                command.Parameters.AddWithValue(
+                    "@ShiftId", shiftId);
+
+                command.ExecuteNonQuery();
+            }
+
+            // قيد المبلغ المصروف فعلياً: يستهلك من رصيد العميل الذي نتج عن المرتجع.
+            // لا يُستخدم هذا القيد في حساب الشيفت؛ فالشيفت يخصم الرد من SalesReturns مرة واحدة.
+            if (refundAmount > Epsilon)
+            {
+                using (var command = new SQLiteCommand(@"
+                    INSERT INTO CustomerAccountTransactions
+                    (
+                        CustomerId,
+                        TransactionType,
+                        Amount,
+                        ReferenceType,
+                        ReferenceId,
+                        PaymentMethod,
+                        ReferenceNumber,
+                        Notes,
+                        UserId,
+                        CreatedAt,
+                        ShiftId
+                    )
+                    VALUES
+                    (
+                        @CustomerId,
+                        'SalesReturnRefund',
+                        @Amount,
+                        'SalesReturn',
+                        @ReturnId,
+                        @PaymentMethod,
+                        @ReferenceNumber,
+                        @Notes,
+                        @UserId,
+                        @CreatedAt,
+                        @ShiftId
+                    );",
+                    connection, transaction))
+                {
+                    command.Parameters.AddWithValue(
+                        "@CustomerId", customerId);
+                    command.Parameters.AddWithValue(
+                        "@Amount", refundAmount);
+                    command.Parameters.AddWithValue(
+                        "@ReturnId", returnId);
+                    command.Parameters.AddWithValue(
+                        "@PaymentMethod", refundPaymentMethod ?? "");
+                    command.Parameters.AddWithValue(
+                        "@ReferenceNumber", returnNumber);
+                    command.Parameters.AddWithValue(
+                        "@Notes", "صرف مبلغ فعلي من مرتجع بيع رقم " +
+                                  returnNumber);
+                    command.Parameters.AddWithValue(
+                        "@UserId", userId);
+                    command.Parameters.AddWithValue(
+                        "@CreatedAt", createdAt);
+                    command.Parameters.AddWithValue(
+                        "@ShiftId", shiftId);
+
+                    command.ExecuteNonQuery();
+                }
+            }
+        }
 
         public double CalculateReturnAccountingTotal(
             int userId,

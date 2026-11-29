@@ -230,6 +230,12 @@ ON CustomerAccountTransactions(CreatedAt);
 CREATE INDEX IF NOT EXISTS IX_CustomerAccountTransactions_Reference
 ON CustomerAccountTransactions(ReferenceType, ReferenceId);
 
+-- منع تكرار قيدي تسوية المرتجع أو صرفه لنفس المرتجع.
+CREATE UNIQUE INDEX IF NOT EXISTS UX_CustomerAccountTransactions_SalesReturn
+ON CustomerAccountTransactions(ReferenceId, TransactionType)
+WHERE ReferenceType = 'SalesReturn'
+  AND ReferenceId IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS PurchaseInvoices (
     Id INTEGER PRIMARY KEY AUTOINCREMENT,
     InvoiceNumber TEXT NOT NULL UNIQUE,
