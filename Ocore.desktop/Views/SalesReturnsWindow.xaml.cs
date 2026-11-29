@@ -24,6 +24,16 @@ namespace Ocore.desktop.Views
 
             currentUserId = userId;
             returnsService = new SalesReturnsService();
+
+            // عرض أحدث فواتير البيع المتاحة للمرتجع فور فتح الشاشة.
+            Loaded += SalesReturnsWindow_Loaded;
+        }
+
+        private void SalesReturnsWindow_Loaded(
+            object sender,
+            RoutedEventArgs e)
+        {
+            SearchReturnableItems();
         }
 
         // ==========================================
@@ -65,14 +75,6 @@ namespace Ocore.desktop.Views
                 string searchText =
                     (SearchTextBox.Text ?? "").Trim();
 
-                if (string.IsNullOrWhiteSpace(searchText))
-                {
-                    ItemsStatusText.Text =
-                        "اكتب رقم الفاتورة أو اسم الصنف أو كوده للبحث.";
-
-                    return;
-                }
-
                 List<SalesReturnDetails> invoices =
                     returnsService.GetInvoicesForReturn(
                         currentUserId,
@@ -89,9 +91,11 @@ namespace Ocore.desktop.Views
                 }
 
                 ItemsStatusText.Text =
-                    "عدد الفواتير المطابقة: " +
-                    invoices.Count +
-                    " | انقر مرتين على الفاتورة لفتح تفاصيلها وتنفيذ المرتجع.";
+                    (string.IsNullOrWhiteSpace(searchText)
+                        ? "أحدث فواتير البيع المتاحة للمرتجع: "
+                        : "عدد الفواتير المطابقة: ")
+                    + invoices.Count
+                    + " | مرتبة من الأحدث إلى الأقدم. انقر مرتين على الفاتورة لفتح تفاصيلها وتنفيذ المرتجع.";
             }
             catch (Exception ex)
             {
