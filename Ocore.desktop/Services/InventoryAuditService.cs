@@ -2904,13 +2904,11 @@ WHERE Id=@I;", c, t))
                                 throw new InvalidOperationException("تشغيلة الشراء غير موجودة أو لا تتبع الصنف.");
                         }
 
-                        if (InventoryCostLayerService.IsUntrackedProduct(
-                            c, t, movement.ProductId))
-                        {
-                            InventoryCostLayerService.ActivateDeferredPurchaseReceipt(
-                                c, t, movement.SourceRecordId,
-                                movement.Quantity, Now());
-                        }
+                        // Purchase receipts create cost layers for tracked and untracked products.
+                        // Activate the deferred layer for every product after the batch update.
+                        InventoryCostLayerService.ActivateDeferredPurchaseReceipt(
+                            c, t, movement.SourceRecordId,
+                            movement.Quantity, Now());
                     }
                     else if (movement.MovementType == "ManualAdd" &&
                              movement.SourceTable == "Batches")
