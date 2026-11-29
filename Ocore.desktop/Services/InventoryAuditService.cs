@@ -1561,24 +1561,21 @@ ORDER BY s.ReceiptAtSnapshot DESC,
                         "كمية العجز أكبر من رصيد آخر استلام داخل هدف الجرد. لم يتم تغيير المخزون؛ يلزم مراجعة توزيع الفرق قبل الاعتماد.");
                 }
 
-                if (InventoryCostLayerService.IsUntrackedProduct(
-                    connection, transaction, productId))
-                {
-                    InventoryCostLayerService.ApplyQuantityVariance(
-                        connection,
-                        transaction,
-                        productId,
-                        latestLayer.BatchId,
-                        difference,
-                        latestLayer.UnitCost,
-                        true,
-                        itemId,
-                        null,
-                        sessionId,
-                        Now(),
-                        "تسوية فرق الجرد المعتمد للبند رقم " +
-                            itemId.ToString(CultureInfo.InvariantCulture));
-                }
+                // Apply the variance to the selected batch for tracked and untracked products.
+                InventoryCostLayerService.ApplyQuantityVariance(
+                    connection,
+                    transaction,
+                    productId,
+                    latestLayer.BatchId,
+                    difference,
+                    latestLayer.UnitCost,
+                    true,
+                    itemId,
+                    null,
+                    sessionId,
+                    Now(),
+                    "تسوية فرق الجرد المعتمد للبند رقم " +
+                        itemId.ToString(CultureInfo.InvariantCulture));
 
                 using (var command = new SQLiteCommand(
                     "UPDATE Batches SET Quantity=@Q WHERE Id=@B;",
