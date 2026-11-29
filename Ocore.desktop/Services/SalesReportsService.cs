@@ -218,8 +218,9 @@ AND (
                OR sba.InvoiceItemId<>sri.InvoiceItemId OR sba.BatchId<>rba.BatchId
                OR sca.CostLayerId<>rca.CostLayerId
                OR ABS(scl.UnitCost-rca.UnitCost)>0.00000001
-               OR ABS(sca.UnitCost-rca.UnitCost)>0.00000001)
-);";
+                           OR ABS(sca.UnitCost-rca.UnitCost)>0.00000001)
+    ));
+";
 
                 int incompleteReturns;
                 using (var command = new SQLiteCommand(returnsCompletenessSql, connection))
