@@ -1828,6 +1828,149 @@ namespace Ocore.desktop.Services
             }
         }
 
+        public SalesReturnDetails GetRefundPreview(
+            int userId,
+            int invoiceId,
+            List<SalesReturnItem> items)
+        {
+            if (userId <= 0)
+                throw new Exception("رقم المستخدم غير صحيح.");
+
+            if (invoiceId <= 0)
+                throw new Exception("رقم الفاتورة غير صحيح.");
+
+            decimal returnAccountingTotal = 0m;
+
+            if (items != null && items.Count > 0)
+            {
+                returnAccountingTotal = Convert.ToDecimal(
+                    CalculateReturnAccountingTotal(
+                        userId,
+                        invoiceId,
+                        items));
+
+                returnAccountingTotal = Math.Round(
+                    returnAccountingTotal,
+                    2,
+                    MidpointRounding.AwayFromZero);
+            }
+
+            string paymentStatus;
+            decimal invoiceRemainingAmount;
+            int? customerId;
+
+            using (var connection = new SQLiteConnection(connectionString))
+            {
+                connection.Open();
+
+                ValidateReturnPermission(connection, null, userId);
+
+                using (var command = new SQLiteCommand(@"
+                    SELECT
+                        CustomerId,
+                        PaymentStatus,
+                        RemainingAmount
+                    FROM SalesInvoices
+                    WHERE Id = @InvoiceId
+                      AND Status = 'Completed';",
+                    connection))
+                {
+                    command.Parameters.AddWithValue("@InvoiceId", invoiceId);
+
+                    using (var reader = command.ExecuteReader())
+                    {
+                        if (!reader.Read())
+                        {
+                            throw new Exception(
+                                "فاتورة البيع غير موجودة أو غير مكتملة.");
+                        }
+
+                        customerId = reader.IsDBNull(
+                            reader.GetOrdinal("CustomerId"))
+                            ? (int?)null
+                            : Convert.ToInt32(reader["CustomerId"]);
+
+                        paymentStatus = Convert.ToString(
+                            reader["PaymentStatus"]);
+
+                        invoiceRemainingAmount = Convert.ToDecimal(
+                            reader["RemainingAmount"]);
+                    }
+                }
+
+                bool invoiceFullyPaid =
+                    string.Equals(
+                        paymentStatus,
+                        "Paid",
+                        StringComparison.OrdinalIgnoreCase) ||
+                    invoiceRemainingAmount <= 0.00000001m;
+
+                decimal customerBalance = 0m;
+
+                if (customerId.HasValue)
+                {
+                    using (var balanceCommand = new SQLiteCommand(@"
+                        SELECT COALESCE(SUM(Amount), 0)
+                        FROM CustomerAccountTransactions
+                        WHERE CustomerId = @CustomerId;",
+                        connection))
+                    {
+                        balanceCommand.Parameters.AddWithValue(
+                            "@CustomerId",
+                            customerId.Value);
+
+                        customerBalance = Convert.ToDecimal(
+                            balanceCommand.ExecuteScalar());
+                    }
+                }
+
+                customerBalance = Math.Round(
+                    customerBalance,
+                    2,
+                    MidpointRounding.AwayFromZero);
+
+                invoiceRemainingAmount = Math.Round(
+                    invoiceRemainingAmount,
+                    2,
+                    MidpointRounding.AwayFromZero);
+
+                decimal maximumRefundAmount = returnAccountingTotal;
+
+                if (customerId.HasValue &&
+                    !invoiceFullyPaid &&
+                    returnAccountingTotal > 0m)
+                {
+                    maximumRefundAmount =
+                        returnAccountingTotal - customerBalance;
+
+                    if (maximumRefundAmount < 0m)
+                        maximumRefundAmount = 0m;
+
+                    if (maximumRefundAmount > returnAccountingTotal)
+                        maximumRefundAmount = returnAccountingTotal;
+                }
+
+                maximumRefundAmount = Math.Round(
+                    maximumRefundAmount,
+                    2,
+                    MidpointRounding.AwayFromZero);
+
+                return new SalesReturnDetails
+                {
+                    InvoicePaymentStatus = paymentStatus ?? string.Empty,
+                    InvoiceRemainingAmount =
+                        Convert.ToDouble(invoiceRemainingAmount),
+                    CustomerBalance = Convert.ToDouble(customerBalance),
+                    ReturnAccountingTotal =
+                        Convert.ToDouble(returnAccountingTotal),
+                    MaximumRefundAmount =
+                        Convert.ToDouble(maximumRefundAmount),
+                    IsInvoiceFullyPaid = invoiceFullyPaid,
+                    HasCustomer = customerId.HasValue
+                };
+            }
+        }
+
         public double CalculateReturnAccountingTotal(
             int userId,
             int invoiceId,
