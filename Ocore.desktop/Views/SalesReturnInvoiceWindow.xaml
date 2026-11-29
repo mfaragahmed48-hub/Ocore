@@ -293,124 +293,188 @@
             </Grid>
         </Border>
 
-        <!-- بيانات المرتجع والحفظ -->
+        <!-- ملخص التسوية المالية -->
         <Border Grid.Row="2"
                 Background="White"
                 CornerRadius="10"
                 Padding="15">
 
             <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.5*"/>
-                    <ColumnDefinition Width="0.8*"/>
-                    <ColumnDefinition Width="1.4*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-                <StackPanel Grid.Column="0">
-                    <TextBlock Text="سبب المرتجع"
-                               FontWeight="SemiBold"
-                               Margin="0,0,0,7"/>
+                <!-- معاينة حالة الفاتورة والتسوية قبل صرف المبلغ -->
+                <Border Grid.Row="0"
+                        Background="#F8FAFC"
+                        BorderBrush="#E2E8F0"
+                        BorderThickness="1"
+                        CornerRadius="7"
+                        Padding="10"
+                        Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
 
-                    <TextBox x:Name="ReasonTextBox"
-                             Height="38"
-                             FontSize="13"
-                             Padding="8"
-                             VerticalContentAlignment="Center"/>
-                </StackPanel>
+                        <StackPanel Grid.Column="0" Margin="5,2">
+                            <TextBlock Text="حالة سداد الفاتورة"
+                                       Foreground="#64748B"
+                                       FontSize="12"/>
+                            <TextBlock x:Name="InvoicePaymentStatusText"
+                                       Text="-"
+                                       FontSize="15"
+                                       FontWeight="Bold"
+                                       Foreground="#1E293B"
+                                       Margin="0,5,0,0"/>
+                        </StackPanel>
 
-                <StackPanel Grid.Column="1"
-                            Margin="12,0">
+                        <StackPanel Grid.Column="1" Margin="5,2">
+                            <TextBlock Text="المتبقي من الفاتورة"
+                                       Foreground="#64748B"
+                                       FontSize="12"/>
+                            <TextBlock x:Name="InvoiceRemainingAmountText"
+                                       Text="0.00"
+                                       FontSize="15"
+                                       FontWeight="Bold"
+                                       Foreground="#1E293B"
+                                       Margin="0,5,0,0"/>
+                        </StackPanel>
 
-                    <TextBlock Text="قيمة المرتجع"
-                               FontWeight="SemiBold"
-                               Margin="0,0,0,7"/>
+                        <StackPanel Grid.Column="2" Margin="5,2">
+                            <TextBlock Text="رصيد العميل الحالي"
+                                       Foreground="#64748B"
+                                       FontSize="12"/>
+                            <TextBlock x:Name="CustomerBalanceText"
+                                       Text="0.00"
+                                       FontSize="15"
+                                       FontWeight="Bold"
+                                       Foreground="#D97706"
+                                       Margin="0,5,0,0"/>
+                        </StackPanel>
 
-                    <TextBlock x:Name="ReturnTotalText"
-                               Text="0.00"
-                               FontSize="22"
-                               FontWeight="Bold"
-                               Foreground="#DC2626"/>
-                </StackPanel>
+                        <StackPanel Grid.Column="3" Margin="5,2">
+                            <TextBlock Text="أقصى مبلغ يمكن صرفه"
+                                       Foreground="#64748B"
+                                       FontSize="12"/>
+                            <TextBlock x:Name="MaximumRefundAmountText"
+                                       Text="0.00"
+                                       FontSize="17"
+                                       FontWeight="Bold"
+                                       Foreground="#16A34A"
+                                       Margin="0,5,0,0"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
 
-                <Grid Grid.Column="2"
-                      Margin="8,0">
-
+                <!-- بيانات المرتجع والحفظ -->
+                <Grid Grid.Row="1">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="1.35*"/>
+                        <ColumnDefinition Width="0.75*"/>
+                        <ColumnDefinition Width="1.5*"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Column="0"
-                                Margin="0,0,6,0">
-
-                        <TextBlock Text="المبلغ المصروف فعليًا"
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="سبب المرتجع"
                                    FontWeight="SemiBold"
                                    Margin="0,0,0,7"/>
 
-                        <TextBox x:Name="RefundAmountTextBox"
-                                 Text="0"
+                        <TextBox x:Name="ReasonTextBox"
                                  Height="38"
-                                 FontSize="14"
+                                 FontSize="13"
                                  Padding="8"
-                                 VerticalContentAlignment="Center"
-                                 HorizontalContentAlignment="Center"/>
+                                 VerticalContentAlignment="Center"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1"
-                                Margin="6,0,0,0">
-
-                        <TextBlock Text="وسيلة الرد"
+                                Margin="12,0">
+                        <TextBlock Text="قيمة المرتجع"
                                    FontWeight="SemiBold"
                                    Margin="0,0,0,7"/>
 
-                        <ComboBox x:Name="RefundPaymentMethodComboBox"
-                                  Height="38"
-                                  FontSize="13"
-                                  Padding="6"
-                                  VerticalContentAlignment="Center"
-                                  SelectedIndex="-1">
+                        <TextBlock x:Name="ReturnTotalText"
+                                   Text="0.00"
+                                   FontSize="22"
+                                   FontWeight="Bold"
+                                   Foreground="#DC2626"/>
+                    </StackPanel>
 
-                            <ComboBoxItem Content="نقدي"
-                                          Tag="Cash"/>
+                    <Grid Grid.Column="2"
+                          Margin="8,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
 
-                            <ComboBoxItem Content="فيزا"
-                                          Tag="Card"/>
+                        <StackPanel Grid.Column="0"
+                                    Margin="0,0,6,0">
+                            <TextBlock Text="المبلغ المصروف فعليًا"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,0,7"/>
 
-                            <ComboBoxItem Content="إنستا باي"
-                                          Tag="InstaPay"/>
+                            <TextBox x:Name="RefundAmountTextBox"
+                                     Text="0"
+                                     Height="38"
+                                     FontSize="14"
+                                     Padding="8"
+                                     VerticalContentAlignment="Center"
+                                     HorizontalContentAlignment="Center"/>
+                        </StackPanel>
 
-                            <ComboBoxItem Content="تحويل بنكي"
-                                          Tag="Transfer"/>
-                        </ComboBox>
+                        <StackPanel Grid.Column="1"
+                                    Margin="6,0,0,0">
+                            <TextBlock Text="وسيلة الرد"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,0,7"/>
+
+                            <ComboBox x:Name="RefundPaymentMethodComboBox"
+                                      Height="38"
+                                      FontSize="13"
+                                      Padding="6"
+                                      VerticalContentAlignment="Center"
+                                      SelectedIndex="-1">
+                                <ComboBoxItem Content="نقدي"
+                                              Tag="Cash"/>
+                                <ComboBoxItem Content="فيزا"
+                                              Tag="Card"/>
+                                <ComboBoxItem Content="إنستا باي"
+                                              Tag="InstaPay"/>
+                                <ComboBoxItem Content="تحويل بنكي"
+                                              Tag="Transfer"/>
+                            </ComboBox>
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Grid.Column="3"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Bottom">
+                        <Button x:Name="SaveReturnButton"
+                                Content="حفظ المرتجع"
+                                Width="125"
+                                Height="40"
+                                Margin="5,0"
+                                Background="#16A34A"
+                                Foreground="White"
+                                FontWeight="Bold"
+                                BorderThickness="0"
+                                Click="SaveReturnButton_Click"/>
+
+                        <Button Content="إغلاق"
+                                Width="85"
+                                Height="40"
+                                Margin="5,0"
+                                Background="#64748B"
+                                Foreground="White"
+                                BorderThickness="0"
+                                Click="CloseButton_Click"/>
                     </StackPanel>
                 </Grid>
-
-                <StackPanel Grid.Column="3"
-                            Orientation="Horizontal"
-                            VerticalAlignment="Bottom">
-
-                    <Button x:Name="SaveReturnButton"
-                            Content="حفظ المرتجع"
-                            Width="125"
-                            Height="40"
-                            Margin="5,0"
-                            Background="#16A34A"
-                            Foreground="White"
-                            FontWeight="Bold"
-                            BorderThickness="0"
-                            Click="SaveReturnButton_Click"/>
-
-                    <Button Content="إغلاق"
-                            Width="85"
-                            Height="40"
-                            Margin="5,0"
-                            Background="#64748B"
-                            Foreground="White"
-                            BorderThickness="0"
-                            Click="CloseButton_Click"/>
-                </StackPanel>
             </Grid>
         </Border>
-    </Grid>
 </Window>
