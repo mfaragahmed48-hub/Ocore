@@ -1925,6 +1925,11 @@ namespace Ocore.desktop.Services
                                 "SELECT last_insert_rowid();", connection, transaction))
                                 returnAllocationId = Convert.ToInt32(idCommand.ExecuteScalar());
 
+                            InventoryCostLayerService.RestoreSaleReturnCostLayers(
+                                connection, transaction, invoiceItemId, returnAllocationId,
+                                allocation.BatchId, allocatedQuantity,
+                                !isExpired && !activeAuditSessionId.HasValue, createdAt);
+
                             if (!isExpired)
                             {
                                 if (activeAuditSessionId.HasValue)

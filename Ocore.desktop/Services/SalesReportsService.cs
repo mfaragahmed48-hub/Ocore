@@ -95,7 +95,20 @@ AND sr.CreatedAt < @ToDate;";
 
                 // تكلفة الكميات المباعة خلال الفترة.
                 string costSql = @"
-SELECT COALESCE(SUM(a.Quantity * b.PurchasePrice), 0)
+SELECT COALESCE(SUM(
+    CASE WHEN EXISTS
+    (
+        SELECT 1 FROM SalesInvoiceCostAllocations sca
+        WHERE sca.InvoiceBatchAllocationId=a.Id
+    )
+    THEN COALESCE((
+        SELECT SUM(sca.Quantity * sca.UnitCost)
+        FROM SalesInvoiceCostAllocations sca
+        WHERE sca.InvoiceBatchAllocationId=a.Id
+    ),0)
+    ELSE a.Quantity * b.PurchasePrice
+    END
+),0)
 FROM SalesInvoiceBatchAllocations a
 INNER JOIN SalesInvoiceItems si ON si.Id = a.InvoiceItemId
 INNER JOIN SalesInvoices inv ON inv.Id = si.InvoiceId
@@ -112,7 +125,20 @@ AND inv.CreatedAt < @ToDate;";
 
                 // عكس تكلفة المرتجعات التي أعيدت فعليًا إلى المخزون فقط.
                 string returnedCostSql = @"
-SELECT COALESCE(SUM(a.Quantity * b.PurchasePrice), 0)
+SELECT COALESCE(SUM(
+    CASE WHEN EXISTS
+    (
+        SELECT 1 FROM SalesReturnCostAllocations rca
+        WHERE rca.ReturnBatchAllocationId=a.Id
+    )
+    THEN COALESCE((
+        SELECT SUM(rca.Quantity * rca.UnitCost)
+        FROM SalesReturnCostAllocations rca
+        WHERE rca.ReturnBatchAllocationId=a.Id AND rca.Restocked=1
+    ),0)
+    ELSE a.Quantity * b.PurchasePrice
+    END
+),0)
 FROM SalesReturnBatchAllocations a
 INNER JOIN SalesReturnItems sri ON sri.Id = a.ReturnItemId
 INNER JOIN SalesReturns sr ON sr.Id = sri.ReturnId
@@ -159,6 +185,22 @@ AND (
              WHERE a.InvoiceItemId = si.Id), 0
         )
     ) > 0.000001
+    OR EXISTS
+    (
+        SELECT 1 FROM SalesInvoiceBatchAllocations a
+        WHERE a.InvoiceItemId=si.Id
+          AND EXISTS
+          (
+              SELECT 1 FROM SalesInvoiceCostAllocations sca
+              WHERE sca.InvoiceBatchAllocationId=a.Id
+          )
+          AND ABS(
+              a.Quantity - COALESCE((
+                  SELECT SUM(sca.Quantity) FROM SalesInvoiceCostAllocations sca
+                  WHERE sca.InvoiceBatchAllocationId=a.Id
+              ),0)
+          ) > 0.000001
+    )
 );";
 
                 int incompleteSales;
@@ -185,6 +227,24 @@ AND (
              WHERE a.ReturnItemId = sri.Id), 0
         )
     ) > 0.000001
+    OR EXISTS
+    (
+        SELECT 1 FROM SalesReturnBatchAllocations rba
+        WHERE rba.ReturnItemId=sri.Id
+          AND EXISTS
+          (
+              SELECT 1 FROM SalesInvoiceBatchAllocations sba
+              INNER JOIN SalesInvoiceCostAllocations sca
+                  ON sca.InvoiceBatchAllocationId=sba.Id
+              WHERE sba.InvoiceItemId=sri.InvoiceItemId AND sba.BatchId=rba.BatchId
+          )
+          AND ABS(
+              rba.Quantity - COALESCE((
+                  SELECT SUM(rca.Quantity) FROM SalesReturnCostAllocations rca
+                  WHERE rca.ReturnBatchAllocationId=rba.Id
+              ),0)
+          ) > 0.000001
+    )
 );";
 
                 int incompleteReturns;

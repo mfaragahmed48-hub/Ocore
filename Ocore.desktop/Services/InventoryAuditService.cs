@@ -1243,7 +1243,7 @@ WHERE Id=@I AND SessionId=@S
                         if (!string.Equals(Convert.ToString(c.ExecuteScalar()), "Open", StringComparison.OrdinalIgnoreCase))
                             throw new InvalidOperationException("اعتماد الجرد متاح للجلسات المفتوحة فقط.");
                     }
-                    var ids = new List<int>(); bool variance = false;
+                    var ids = new List<int>();
                     using (var c = new SQLiteCommand(@"SELECT Id,BookQuantity,ActualQuantity,AppliedQuantity,ItemStatus,LockUserId,LockToken,LockUntil FROM InventoryCountItems WHERE SessionId=@S AND ItemStatus<>'Cancelled' ORDER BY Id;", connection, transaction))
                     {
                         c.Parameters.AddWithValue("@S", sessionId);
@@ -1256,7 +1256,6 @@ WHERE Id=@I AND SessionId=@S
                                 throw new InvalidOperationException("يوجد بند ما زال عليه قفل عد.");
                             double book = Convert.ToDouble(r["BookQuantity"]), actual = Convert.ToDouble(r["ActualQuantity"]);
                             double? applied = r["AppliedQuantity"] == DBNull.Value ? (double?)null : Convert.ToDouble(r["AppliedQuantity"]);
-                            if (Math.Abs(Math.Round(actual - (applied ?? book), 8)) > 0.00000001) variance = true;
                             ids.Add(Convert.ToInt32(r["Id"]));
                         }
                     }
@@ -1332,8 +1331,6 @@ WHERE Id=@I AND SessionId=@S
             IList<int> itemIds,
             string note)
         {
-            const double epsilon = 0.00000001;
-
             foreach (int itemId in itemIds)
             {
                 double bookQuantity;
@@ -3037,6 +3034,11 @@ WHERE rba.Id=@I;", c, t))
 
                             if (command.ExecuteNonQuery() != 1)
                                 throw new InvalidOperationException("سجل تخصيص المرتجع غير موجود.");
+                        }
+                        if (!expiredReturn)
+                        {
+                            InventoryCostLayerService.ActivateDeferredSaleReturnCostLayers(
+                                c, t, movement.SourceRecordId, Now());
                         }
                     }
                     else

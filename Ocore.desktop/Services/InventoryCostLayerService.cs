@@ -429,6 +429,220 @@ WHERE Id=@I AND OriginalQuantity+0.00000001>=RemainingQuantity+@Q;", c, t))
                 "ترحيل استلام شراء بعد الجرد", createdAt);
         }
 
+
+        public static void RestoreSaleReturnCostLayers(
+            SQLiteConnection c, SQLiteTransaction t,
+            int invoiceItemId, int returnBatchAllocationId, int batchId,
+            double quantity, bool restocked, string createdAt)
+        {
+            if (invoiceItemId <= 0 || returnBatchAllocationId <= 0 || batchId <= 0)
+                throw new ArgumentException("بيانات تخصيص تكلفة المرتجع غير صحيحة.");
+            if (double.IsNaN(quantity) || double.IsInfinity(quantity) || quantity <= 0)
+                throw new ArgumentOutOfRangeException("quantity");
+
+            using (var productCommand = new SQLiteCommand(
+                "SELECT ProductId FROM SalesInvoiceItems WHERE Id=@InvoiceItemId;", c, t))
+            {
+                productCommand.Parameters.AddWithValue("@InvoiceItemId", invoiceItemId);
+                object productValue = productCommand.ExecuteScalar();
+                if (productValue == null || productValue == DBNull.Value)
+                    throw new InvalidOperationException("بند فاتورة البيع الأصلي غير موجود.");
+
+                int productId = Convert.ToInt32(productValue);
+                if (!IsUntrackedProduct(c, t, productId))
+                    return;
+
+                var allocations = new System.Collections.Generic.List<ReturnCostAllocationCandidate>();
+                using (var command = new SQLiteCommand(@"
+SELECT sca.Id,sca.CostLayerId,sca.UnitCost,
+       sca.Quantity-COALESCE((
+           SELECT SUM(rca.Quantity) FROM SalesReturnCostAllocations rca
+           WHERE rca.SourceSalesCostAllocationId=sca.Id
+       ),0) AS RemainingQuantity,
+       COALESCE((
+           SELECT SUM(rca.Quantity) FROM SalesReturnCostAllocations rca
+           WHERE rca.SourceSalesCostAllocationId=sca.Id
+       ),0) AS PreviouslyReturnedQuantity
+FROM SalesInvoiceCostAllocations sca
+INNER JOIN SalesInvoiceBatchAllocations sba ON sba.Id=sca.InvoiceBatchAllocationId
+WHERE sba.InvoiceItemId=@InvoiceItemId AND sba.BatchId=@BatchId
+ORDER BY sba.Id,sca.Id;", c, t))
+                {
+                    command.Parameters.AddWithValue("@InvoiceItemId", invoiceItemId);
+                    command.Parameters.AddWithValue("@BatchId", batchId);
+                    using (var reader = command.ExecuteReader())
+                        while (reader.Read())
+                            allocations.Add(new ReturnCostAllocationCandidate
+                            {
+                                SourceSalesCostAllocationId = Convert.ToInt32(reader["Id"]),
+                                CostLayerId = Convert.ToInt32(reader["CostLayerId"]),
+                                UnitCost = Convert.ToDouble(reader["UnitCost"]),
+                                RemainingQuantity = Math.Max(0, Convert.ToDouble(reader["RemainingQuantity"])),
+                                PreviouslyReturnedQuantity = Convert.ToDouble(reader["PreviouslyReturnedQuantity"])
+                            });
+                }
+
+                if (allocations.Count == 0)
+                    return;
+
+                double priorReturnedQuantity;
+                using (var prior = new SQLiteCommand(@"
+SELECT COALESCE(SUM(rba.Quantity),0)
+FROM SalesReturnBatchAllocations rba
+INNER JOIN SalesReturnItems sri ON sri.Id=rba.ReturnItemId
+INNER JOIN SalesReturns sr ON sr.Id=sri.ReturnId
+WHERE sri.InvoiceItemId=@InvoiceItemId AND rba.BatchId=@BatchId
+  AND rba.Id<>@CurrentReturnAllocationId AND sr.Status='Completed';", c, t))
+                {
+                    prior.Parameters.AddWithValue("@InvoiceItemId", invoiceItemId);
+                    prior.Parameters.AddWithValue("@BatchId", batchId);
+                    prior.Parameters.AddWithValue("@CurrentReturnAllocationId", returnBatchAllocationId);
+                    priorReturnedQuantity = Convert.ToDouble(prior.ExecuteScalar());
+                }
+
+                double previouslyMappedQuantity = 0;
+                foreach (var allocation in allocations)
+                    previouslyMappedQuantity += allocation.PreviouslyReturnedQuantity;
+                double legacyUnmappedReturns = Math.Max(0, priorReturnedQuantity - previouslyMappedQuantity);
+
+                foreach (var allocation in allocations)
+                {
+                    if (legacyUnmappedReturns <= 0.00000001) break;
+                    double offset = Math.Min(legacyUnmappedReturns, allocation.RemainingQuantity);
+                    allocation.RemainingQuantity = Math.Max(0, allocation.RemainingQuantity - offset);
+                    legacyUnmappedReturns = Math.Max(0, legacyUnmappedReturns - offset);
+                }
+
+                double remaining = Math.Round(quantity, 8, MidpointRounding.AwayFromZero);
+                foreach (var allocation in allocations)
+                {
+                    if (remaining <= 0.00000001) break;
+                    if (allocation.RemainingQuantity <= 0.00000001) continue;
+                    double take = Math.Round(Math.Min(remaining, allocation.RemainingQuantity),
+                        8, MidpointRounding.AwayFromZero);
+                    if (take <= 0.00000001) continue;
+
+                    if (restocked)
+                    {
+                        using (var update = new SQLiteCommand(@"
+UPDATE InventoryCostLayers
+SET RemainingQuantity=RemainingQuantity+@Q
+WHERE Id=@LayerId AND ProductId=@ProductId
+  AND OriginalQuantity+0.00000001>=RemainingQuantity+@Q;", c, t))
+                        {
+                            update.Parameters.AddWithValue("@Q", take);
+                            update.Parameters.AddWithValue("@LayerId", allocation.CostLayerId);
+                            update.Parameters.AddWithValue("@ProductId", productId);
+                            if (update.ExecuteNonQuery() != 1)
+                                throw new InvalidOperationException("تعذر إعادة تكلفة المرتجع إلى طبقة التكلفة الأصلية.");
+                        }
+                        InsertCostMovement(c, t, allocation.CostLayerId, productId, "SaleReturn",
+                            take, allocation.UnitCost, "SalesReturnBatchAllocations",
+                            returnBatchAllocationId, allocation.SourceSalesCostAllocationId,
+                            "إعادة تكلفة مرتجع إلى طبقة البيع الأصلية", createdAt);
+                    }
+
+                    using (var insert = new SQLiteCommand(@"
+INSERT INTO SalesReturnCostAllocations
+(ReturnBatchAllocationId,SourceSalesCostAllocationId,CostLayerId,
+ Quantity,UnitCost,Restocked,CreatedAt)
+VALUES(@ReturnAllocationId,@SourceAllocationId,@LayerId,
+       @Q,@Cost,@Restocked,@CreatedAt);", c, t))
+                    {
+                        insert.Parameters.AddWithValue("@ReturnAllocationId", returnBatchAllocationId);
+                        insert.Parameters.AddWithValue("@SourceAllocationId", allocation.SourceSalesCostAllocationId);
+                        insert.Parameters.AddWithValue("@LayerId", allocation.CostLayerId);
+                        insert.Parameters.AddWithValue("@Q", take);
+                        insert.Parameters.AddWithValue("@Cost", allocation.UnitCost);
+                        insert.Parameters.AddWithValue("@Restocked", restocked ? 1 : 0);
+                        insert.Parameters.AddWithValue("@CreatedAt", createdAt ?? "");
+                        insert.ExecuteNonQuery();
+                    }
+                    remaining = Math.Round(remaining - take, 8, MidpointRounding.AwayFromZero);
+                }
+
+                if (remaining > 0.00000001)
+                    throw new InvalidOperationException(
+                        "تخصيصات تكلفة البيع الأصلية لا تغطي كمية المرتجع؛ تم إلغاء العملية لحماية دقة التكلفة.");
+            }
+        }
+
+        public static void ActivateDeferredSaleReturnCostLayers(
+            SQLiteConnection c, SQLiteTransaction t,
+            int returnBatchAllocationId, string createdAt)
+        {
+            if (returnBatchAllocationId <= 0)
+                throw new ArgumentOutOfRangeException("returnBatchAllocationId");
+            var allocations = new System.Collections.Generic.List<DeferredReturnCostAllocation>();
+            using (var command = new SQLiteCommand(@"
+SELECT rca.Id,rca.CostLayerId,rca.SourceSalesCostAllocationId,
+       rca.Quantity,rca.UnitCost,scl.ProductId
+FROM SalesReturnCostAllocations rca
+INNER JOIN InventoryCostLayers scl ON scl.Id=rca.CostLayerId
+WHERE rca.ReturnBatchAllocationId=@ReturnAllocationId AND rca.Restocked=0
+ORDER BY rca.Id;", c, t))
+            {
+                command.Parameters.AddWithValue("@ReturnAllocationId", returnBatchAllocationId);
+                using (var reader = command.ExecuteReader())
+                    while (reader.Read())
+                        allocations.Add(new DeferredReturnCostAllocation
+                        {
+                            Id = Convert.ToInt32(reader["Id"]),
+                            CostLayerId = Convert.ToInt32(reader["CostLayerId"]),
+                            SourceSalesCostAllocationId = Convert.ToInt32(reader["SourceSalesCostAllocationId"]),
+                            ProductId = Convert.ToInt32(reader["ProductId"]),
+                            Quantity = Convert.ToDouble(reader["Quantity"]),
+                            UnitCost = Convert.ToDouble(reader["UnitCost"])
+                        });
+            }
+
+            foreach (var allocation in allocations)
+            {
+                using (var update = new SQLiteCommand(@"
+UPDATE InventoryCostLayers
+SET RemainingQuantity=RemainingQuantity+@Q
+WHERE Id=@LayerId AND ProductId=@ProductId
+  AND OriginalQuantity+0.00000001>=RemainingQuantity+@Q;", c, t))
+                {
+                    update.Parameters.AddWithValue("@Q", allocation.Quantity);
+                    update.Parameters.AddWithValue("@LayerId", allocation.CostLayerId);
+                    update.Parameters.AddWithValue("@ProductId", allocation.ProductId);
+                    if (update.ExecuteNonQuery() != 1)
+                        throw new InvalidOperationException("تعذر ترحيل تكلفة المرتجع المؤجل إلى طبقة التكلفة الأصلية.");
+                }
+                InsertCostMovement(c, t, allocation.CostLayerId, allocation.ProductId, "SaleReturn",
+                    allocation.Quantity, allocation.UnitCost, "SalesReturnBatchAllocations",
+                    returnBatchAllocationId, allocation.SourceSalesCostAllocationId,
+                    "ترحيل تكلفة مرتجع بعد اعتماد الجرد", createdAt);
+                using (var mark = new SQLiteCommand(
+                    "UPDATE SalesReturnCostAllocations SET Restocked=1 WHERE Id=@Id AND Restocked=0;", c, t))
+                {
+                    mark.Parameters.AddWithValue("@Id", allocation.Id);
+                    if (mark.ExecuteNonQuery() != 1)
+                        throw new InvalidOperationException("تغيرت حالة تخصيص تكلفة المرتجع أثناء ترحيله.");
+                }
+            }
+        }
+
+        private sealed class ReturnCostAllocationCandidate
+        {
+            public int SourceSalesCostAllocationId { get; set; }
+            public int CostLayerId { get; set; }
+            public double UnitCost { get; set; }
+            public double RemainingQuantity { get; set; }
+            public double PreviouslyReturnedQuantity { get; set; }
+        }
+
+        private sealed class DeferredReturnCostAllocation
+        {
+            public int Id { get; set; }
+            public int CostLayerId { get; set; }
+            public int SourceSalesCostAllocationId { get; set; }
+            public int ProductId { get; set; }
+            public double Quantity { get; set; }
+            public double UnitCost { get; set; }
+        }
+
         public static void AllocateSaleCostLayers(
             SQLiteConnection c, SQLiteTransaction t,
             int productId, int batchId, int allocationId, long invoiceItemId,
