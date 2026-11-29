@@ -659,6 +659,7 @@ SELECT
                 {
                     validation.Parameters.AddWithValue("@InvoiceItemId", invoiceItemId);
                     validation.Parameters.AddWithValue("@BatchId", batchId);
+                    validation.Parameters.AddWithValue("@ProductId", productId);
                     using (var reader = validation.ExecuteReader())
                     {
                         reader.Read();
