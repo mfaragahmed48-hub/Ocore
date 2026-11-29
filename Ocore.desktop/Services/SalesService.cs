@@ -1019,6 +1019,15 @@ WHERE SessionId=@S AND BatchId=@B
                         "رصيد التشغيلة غير كافٍ بعد احتساب المبيعات المعلقة أثناء الجرد. المتاح: " +
                         Math.Max(0, availableQuantity).ToString("0.########", CultureInfo.InvariantCulture));
 
+                // تأكد من تغطية الرصيد القديم بطبقات تكلفة قبل تسجيل/خصم حركة البيع.
+                // تُراعى المبيعات المعلقة أثناء الجرد حتى لا تُحسب الكمية مرتين.
+                if (isUntrackedProduct)
+                {
+                    InventoryCostLayerService.EnsureLegacyLayerCoverage(
+                        connection, transaction, productId, batchId,
+                        activeAuditSessionId);
+                }
+
                 int allocationId;
                 using (var command = new SQLiteCommand(@"
 INSERT INTO SalesInvoiceBatchAllocations (InvoiceItemId,BatchId,Quantity)
