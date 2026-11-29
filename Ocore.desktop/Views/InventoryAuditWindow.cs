@@ -1348,6 +1348,7 @@ namespace Ocore.desktop.Views
                 auditService.ApproveAndCloseSession(currentUserId, selectedSessionId, noteBox.Text.Trim());
                 noteBox.Clear();
                 LoadSessions(selectedSessionId);
+                LoadAvailableProducts();
                 StartNewInvoice();
                 Info("تم اعتماد جميع بنود الجرد وتحديث المخزون وإغلاق الجلسة بنجاح.");
             });
@@ -1374,6 +1375,7 @@ namespace Ocore.desktop.Views
                     Convert.ToInt32(item["Id"]), noteBox.Text.Trim());
                 noteBox.Clear();
                 LoadSessions(selectedSessionId);
+                LoadAvailableProducts();
             });
         }
 
@@ -1391,6 +1393,7 @@ namespace Ocore.desktop.Views
                     selected.Select(x => Convert.ToInt32(x["Id"])), noteBox.Text.Trim());
                 noteBox.Clear();
                 LoadSessions(selectedSessionId);
+                LoadAvailableProducts();
                 Info("تم اعتماد البنود المحددة.");
             });
         }
@@ -1427,6 +1430,7 @@ namespace Ocore.desktop.Views
             {
                 auditService.DeleteItems(currentUserId, selectedSessionId, itemIds);
                 LoadSessions(selectedSessionId);
+                LoadAvailableProducts();
                 Info("تم حذف " + itemIds.Count + " بند من جدول الجرد.");
             });
         }
@@ -1448,6 +1452,7 @@ namespace Ocore.desktop.Views
                     selected.Select(x => Convert.ToInt32(x["Id"])), noteBox.Text.Trim());
                 noteBox.Clear();
                 LoadSessions(selectedSessionId);
+                LoadAvailableProducts();
             });
         }
 
@@ -1482,6 +1487,7 @@ namespace Ocore.desktop.Views
                     selected.Select(x => Convert.ToInt32(x["Id"])), noteBox.Text.Trim());
                 noteBox.Clear();
                 LoadSessions(selectedSessionId);
+                LoadAvailableProducts();
             });
         }
 
@@ -1511,6 +1517,7 @@ namespace Ocore.desktop.Views
 
                 noteBox.Clear();
                 LoadSessions(selectedSessionId);
+                LoadAvailableProducts();
                 Info("تم إلغاء المراجعة والعودة للاعتماد السابق دون عكس تسوية المخزون.");
             });
         }
@@ -1524,6 +1531,7 @@ namespace Ocore.desktop.Views
             {
                 auditService.CloseSession(currentUserId, selectedSessionId);
                 LoadSessions(selectedSessionId);
+                LoadAvailableProducts();
                 Info("تم إغلاق الجلسة.");
             });
         }
@@ -1541,6 +1549,7 @@ namespace Ocore.desktop.Views
             {
                 auditService.CancelSession(currentUserId, selectedSessionId, string.Empty);
                 LoadSessions(selectedSessionId);
+                LoadAvailableProducts();
             });
         }
 
