@@ -744,7 +744,7 @@
             </Grid>
         </Border>
 
-        <!-- إجمالي الفاتورة وأزرار التحكم -->
+        <!-- إجمالي الفاتورة وبيانات السداد وأزرار التحكم -->
         <Border Grid.Row="4"
                 Background="White"
                 BorderBrush="{StaticResource BorderBrush}"
@@ -754,12 +754,15 @@
                 Margin="0,5,0,0">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="1.2*"/>
+                    <ColumnDefinition Width="1.05*"/>
+                    <ColumnDefinition Width="0.9*"/>
+                    <ColumnDefinition Width="1.05*"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="2">
                     <TextBlock Text="إجمالي فاتورة الشراء"
                                FontSize="10"
                                FontWeight="SemiBold"
@@ -773,7 +776,41 @@
                                Margin="0,1,0,0"/>
                 </StackPanel>
 
-                <Button Grid.Column="1"
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="3,0">
+                    <TextBlock Text="نوع السداد"
+                               Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="PaymentTypeComboBox"
+                              SelectedIndex="0"
+                              SelectionChanged="PaymentTypeComboBox_SelectionChanged">
+                        <ComboBoxItem Content="آجل بالكامل" Tag="Credit"/>
+                        <ComboBoxItem Content="نقدي بالكامل" Tag="Paid"/>
+                        <ComboBoxItem Content="سداد جزئي" Tag="Partial"/>
+                    </ComboBox>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="3,0">
+                    <TextBlock Text="المبلغ المدفوع"
+                               Style="{StaticResource FieldLabel}"/>
+                    <TextBox x:Name="PaidAmountTextBox"
+                             IsEnabled="False"
+                             Text="0.00"
+                             HorizontalContentAlignment="Center"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="3,0">
+                    <TextBlock Text="وسيلة الدفع"
+                               Style="{StaticResource FieldLabel}"/>
+                    <ComboBox x:Name="PaymentMethodComboBox"
+                              IsEnabled="False"
+                              SelectedIndex="0">
+                        <ComboBoxItem Content="نقدي" Tag="Cash"/>
+                        <ComboBoxItem Content="بطاقة" Tag="Card"/>
+                        <ComboBoxItem Content="InstaPay" Tag="InstaPay"/>
+                        <ComboBoxItem Content="تحويل بنكي" Tag="BankTransfer"/>
+                    </ComboBox>
+                </StackPanel>
+
+                <Button Grid.Column="4"
                         Content="حفظ فاتورة الشراء"
                         Width="150"
                         Height="34"
@@ -782,7 +819,7 @@
                         FontSize="12"
                         Click="SaveInvoiceButton_Click"/>
 
-                <Button Grid.Column="2"
+                <Button Grid.Column="5"
                         Content="إغلاق"
                         Width="80"
                         Height="34"
