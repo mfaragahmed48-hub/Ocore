@@ -213,9 +213,6 @@
     <Compile Include="Views\ShiftHistoryWindow.xaml.cs">
       <DependentUpon>ShiftHistoryWindow.xaml</DependentUpon>
     </Compile>
-    <Compile Include="Views\SupplierAccountWindow.xaml.cs">
-      <DependentUpon>SupplierAccountWindow.xaml</DependentUpon>
-    </Compile>
     <Compile Include="Views\TaxManagementWindow.xaml.cs">
       <DependentUpon>TaxManagementWindow.xaml</DependentUpon>
     </Compile>
@@ -336,6 +333,9 @@
     <Compile Include="Views\SettingsWindow.xaml.cs">
       <DependentUpon>SettingsWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\SupplierAccountWindow.xaml.cs">
+      <DependentUpon>SupplierAccountWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\SuppliersManagementWindow.xaml.cs">
       <DependentUpon>SuppliersManagementWindow.xaml</DependentUpon>
     </Compile>
@@ -383,10 +383,6 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\ShiftHistoryWindow.xaml">
-      <SubType>Designer</SubType>
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
-    <Page Include="Views\SupplierAccountWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
@@ -507,6 +503,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\SettingsWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\SupplierAccountWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
