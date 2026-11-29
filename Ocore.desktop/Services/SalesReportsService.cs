@@ -190,15 +190,16 @@ AND (
     OR (
         COALESCE(ipt.TrackBatchNumber,1)=0
         AND COALESCE(ipt.TrackExpiryDate,1)=0
-        AND EXISTS (
-            SELECT 1
-            FROM SalesInvoiceBatchAllocations a
-            WHERE a.InvoiceItemId=si.Id
-              AND ABS(a.Quantity-COALESCE((
-                  SELECT SUM(sca.Quantity)
-                  FROM SalesInvoiceCostAllocations sca
-                  WHERE sca.InvoiceBatchAllocationId=a.Id
-              ),0)) > 0.000001
+        AND (
+            EXISTS (SELECT 1 FROM SalesInvoiceBatchAllocations a
+                WHERE a.InvoiceItemId=si.Id
+                  AND ABS(a.Quantity-COALESCE((SELECT SUM(sca.Quantity) FROM SalesInvoiceCostAllocations sca WHERE sca.InvoiceBatchAllocationId=a.Id),0))>0.000001)
+            OR EXISTS (SELECT 1 FROM SalesInvoiceBatchAllocations a
+                INNER JOIN SalesInvoiceCostAllocations sca ON sca.InvoiceBatchAllocationId=a.Id
+                LEFT JOIN InventoryCostLayers scl ON scl.Id=sca.CostLayerId
+                WHERE a.InvoiceItemId=si.Id
+                  AND (scl.Id IS NULL OR scl.ProductId<>si.ProductId OR scl.BatchId<>a.BatchId
+                       OR ABS(scl.UnitCost-sca.UnitCost)>0.00000001))
         )
     )
 );";
@@ -233,15 +234,25 @@ AND (
     OR (
         COALESCE(ipt.TrackBatchNumber,1)=0
         AND COALESCE(ipt.TrackExpiryDate,1)=0
-        AND EXISTS (
-            SELECT 1
-            FROM SalesReturnBatchAllocations rba
-            WHERE rba.ReturnItemId=sri.Id
-              AND ABS(rba.Quantity-COALESCE((
-                  SELECT SUM(rca.Quantity)
-                  FROM SalesReturnCostAllocations rca
-                  WHERE rca.ReturnBatchAllocationId=rba.Id
-              ),0)) > 0.000001
+        AND (
+            EXISTS (SELECT 1 FROM SalesReturnBatchAllocations rba
+                WHERE rba.ReturnItemId=sri.Id
+                  AND ABS(rba.Quantity-COALESCE((SELECT SUM(rca.Quantity) FROM SalesReturnCostAllocations rca WHERE rca.ReturnBatchAllocationId=rba.Id),0))>0.000001)
+            OR EXISTS (
+                SELECT 1 FROM SalesReturnBatchAllocations rba
+                INNER JOIN SalesReturnCostAllocations rca ON rca.ReturnBatchAllocationId=rba.Id
+                LEFT JOIN InventoryCostLayers scl ON scl.Id=rca.CostLayerId
+                LEFT JOIN SalesInvoiceCostAllocations sca ON sca.Id=rca.SourceSalesCostAllocationId
+                LEFT JOIN SalesInvoiceBatchAllocations sba ON sba.Id=sca.InvoiceBatchAllocationId
+                WHERE rba.ReturnItemId=sri.Id
+                  AND (rca.Restocked<>rba.Restocked OR scl.Id IS NULL
+                       OR scl.ProductId<>si.ProductId OR scl.BatchId<>rba.BatchId
+                       OR sca.Id IS NULL OR sba.Id IS NULL
+                       OR sba.InvoiceItemId<>sri.InvoiceItemId OR sba.BatchId<>rba.BatchId
+                       OR sca.CostLayerId<>rca.CostLayerId
+                       OR ABS(scl.UnitCost-rca.UnitCost)>0.00000001
+                       OR ABS(sca.UnitCost-rca.UnitCost)>0.00000001)
+            )
         )
     )
 );";
