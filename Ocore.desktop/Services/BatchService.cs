@@ -356,6 +356,16 @@ ORDER BY
                             batchId = Convert.ToInt64(command.ExecuteScalar());
                         }
 
+                        InventoryCostLayerService.RecordManualBatchAddition(
+                            connection,
+                            transaction,
+                            productId,
+                            Convert.ToInt32(batchId),
+                            purchasePrice,
+                            quantity,
+                            createdAt,
+                            activeAuditSessionId.HasValue);
+
                         if (activeAuditSessionId.HasValue)
                         {
                             InventoryAuditService.QueuePendingMovement(
