@@ -1,6 +1,7 @@
 ﻿
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -68,7 +69,7 @@ namespace Ocore.desktop.Views
                         customer.Id);
 
                 TransactionsGrid.ItemsSource = null;
-                TransactionsGrid.ItemsSource = transactions;
+                TransactionsGrid.ItemsSource = BuildDisplayTransactions(transactions);
 
                 CustomerBalanceTextBlock.Text =
                     balance.ToString(
@@ -99,6 +100,56 @@ namespace Ocore.desktop.Views
             catch (Exception ex)
             {
                 Ocore.desktop.ErrorDialog.Show("كشف حساب العميل", ex);
+            }
+        }
+
+        private DataTable BuildDisplayTransactions(
+            List<CustomerAccountService.CustomerAccountTransaction> transactions)
+        {
+            var table = new DataTable();
+            table.Columns.Add("CreatedAt", typeof(DateTime));
+            table.Columns.Add("TransactionType", typeof(string));
+            table.Columns.Add("Amount", typeof(double));
+            table.Columns.Add("PaymentMethod", typeof(string));
+            table.Columns.Add("ReferenceNumber", typeof(string));
+            table.Columns.Add("Notes", typeof(string));
+
+            foreach (var item in transactions)
+            {
+                DataRow row = table.NewRow();
+                row["CreatedAt"] = item.CreatedAt;
+                row["TransactionType"] = GetTransactionTypeDisplay(item.TransactionType);
+                row["Amount"] = item.Amount;
+                row["PaymentMethod"] = GetPaymentMethodDisplay(item.PaymentMethod);
+                row["ReferenceNumber"] = item.ReferenceNumber;
+                row["Notes"] = item.Notes;
+                table.Rows.Add(row);
+            }
+
+            return table;
+        }
+
+        private string GetTransactionTypeDisplay(string transactionType)
+        {
+            switch ((transactionType ?? string.Empty).Trim())
+            {
+                case "SalesReturn": return "مرتجع بيع - تخفيض المديونية";
+                case "SalesReturnRefund": return "صرف مبلغ مرتجع للعميل";
+                case "Collection": return "تحصيل مديونية";
+                case "Sale": return "فاتورة بيع";
+                default: return string.IsNullOrWhiteSpace(transactionType) ? "غير محدد" : transactionType;
+            }
+        }
+
+        private string GetPaymentMethodDisplay(string paymentMethod)
+        {
+            switch ((paymentMethod ?? string.Empty).Trim())
+            {
+                case "Cash": return "نقدي";
+                case "Card": return "بطاقة";
+                case "InstaPay": return "إنستا باي";
+                case "Transfer": return "تحويل بنكي";
+                default: return string.IsNullOrWhiteSpace(paymentMethod) ? "-" : paymentMethod;
             }
         }
 
