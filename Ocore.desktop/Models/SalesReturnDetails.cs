@@ -6,7 +6,7 @@ namespace Ocore.desktop.Models
 {
     public class SalesReturnDetails
     {
-        public double RefundAmount { get; set; }
+        public double RefundAmount { get; set; }\n\n        // بيانات معاينة التسوية المالية قبل حفظ المرتجع\n        public string InvoicePaymentStatus { get; set; }\n        public double InvoiceRemainingAmount { get; set; }\n        public double CustomerBalance { get; set; }\n        public double ReturnAccountingTotal { get; set; }\n        public double MaximumRefundAmount { get; set; }\n        public bool IsInvoiceFullyPaid { get; set; }\n        public bool HasCustomer { get; set; }
         public string RefundPaymentMethod { get; set; }
         public int Id { get; set; }
 
