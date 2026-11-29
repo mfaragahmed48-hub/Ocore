@@ -379,6 +379,9 @@
 
                             <ComboBoxItem Content="إنستا باي"
                                           Tag="InstaPay"/>
+
+                            <ComboBoxItem Content="تحويل بنكي"
+                                          Tag="Transfer"/>
                         </ComboBox>
                     </StackPanel>
                 </Grid>
