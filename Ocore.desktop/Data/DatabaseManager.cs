@@ -13,8 +13,8 @@ namespace Ocore.desktop.Data
         private readonly string databasePath;
         private readonly string backupFolder;
 
-        // الإصدار 12: تأسيس طبقات تكلفة المخزون وتخصيصات تكلفة البيع والمرتجعات.
-        private const int CurrentDatabaseVersion = 12;
+        // الإصدار 13: إضافة دفتر حسابات الموردين والدفعات وتوزيعاتها.
+        private const int CurrentDatabaseVersion = 13;
         private const int MaximumBackupCount = 30;
 
         public static string GetStorageRootPath()
@@ -144,7 +144,15 @@ namespace Ocore.desktop.Data
                         !TableExists(connection, "InventoryCostLayerMovements")
                     );
 
+                bool requiresSupplierAccountSchemaRepair =
+                    databaseAlreadyExisted &&
+                    (
+                        !TableExists(connection, "SupplierAccountTransactions") ||
+                        !TableExists(connection, "SupplierPaymentAllocations")
+                    );
+
                 bool requiresSchemaRepair =
+                    requiresSupplierAccountSchemaRepair ||
                     requiresSalesCustomerIdRepair ||
                     requiresCustomerAccountCustomerIdRepair ||
                     requiresProductMaxDiscountRepair ||
@@ -169,6 +177,7 @@ namespace Ocore.desktop.Data
                 TaxDatabaseSchema.Ensure(connection);
                 InventoryAuditSchema.Ensure(connection);
                 InventoryCostLayerSchema.Ensure(connection);
+                SupplierAccountSchema.Ensure(connection);
                 // ترحيل قاعدة البيانات إلى الإصدار 8:
                 // السماح بوجود عدة كروت أسعار مرتبطة بالدواء الأساسي نفسه.
                 if (currentVersion < 8)
@@ -602,6 +611,8 @@ namespace Ocore.desktop.Data
     "SalesInvoices",
     "SalesInvoicePayments",
     "CustomerAccountTransactions",
+    "SupplierAccountTransactions",
+    "SupplierPaymentAllocations",
     "PurchaseInvoices",
     "PurchaseInvoiceItems",
     "SalesInvoiceItems",
@@ -1039,6 +1050,8 @@ AND name IN (
     'SalesInvoices',
     'SalesInvoicePayments',
     'CustomerAccountTransactions',
+    'SupplierAccountTransactions',
+    'SupplierPaymentAllocations',
     'SalesInvoiceItems',
     'SalesInvoiceBatchAllocations',
     'PrinterConfigurations',
