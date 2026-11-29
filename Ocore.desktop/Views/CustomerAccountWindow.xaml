@@ -223,6 +223,9 @@
                             <ComboBoxItem Content="بطاقة"
                                           Tag="Card"/>
 
+                            <ComboBoxItem Content="إنستا باي"
+                                          Tag="InstaPay"/>
+
                             <ComboBoxItem Content="تحويل بنكي"
                                           Tag="Transfer"/>
 
