@@ -282,6 +282,179 @@ VALUES
             }
         }
 
+        /// <summary>
+        /// Applies a stock quantity variance to the untracked-product cost layers.
+        /// The caller updates Batches.Quantity in the same transaction after this method succeeds.
+        /// </summary>
+        public static void ApplyQuantityVariance(
+            SQLiteConnection c,
+            SQLiteTransaction t,
+            int productId,
+            int batchId,
+            double quantityDelta,
+            double unitCost,
+            bool countVariance,
+            int? sourceRecordId,
+            long? sourceItemId,
+            int? activeAuditSessionId,
+            string createdAt,
+            string notes)
+        {
+            if (productId <= 0 || batchId <= 0)
+                throw new ArgumentException("بيانات الصنف أو التشغيلة غير صحيحة.");
+
+            if (double.IsNaN(quantityDelta) || double.IsInfinity(quantityDelta) ||
+                Math.Abs(quantityDelta) <= 0.00000001)
+                throw new ArgumentOutOfRangeException("quantityDelta");
+
+            if (double.IsNaN(unitCost) || double.IsInfinity(unitCost) || unitCost < 0)
+                throw new ArgumentOutOfRangeException("unitCost");
+
+            if (!IsUntrackedProduct(c, t, productId))
+                return;
+
+            double batchQuantity;
+            using (var command = new SQLiteCommand(
+                "SELECT Quantity FROM Batches WHERE Id=@B AND ProductId=@P;", c, t))
+            {
+                command.Parameters.AddWithValue("@B", batchId);
+                command.Parameters.AddWithValue("@P", productId);
+                object value = command.ExecuteScalar();
+                if (value == null || value == DBNull.Value)
+                    throw new InvalidOperationException("التشغيلة غير موجودة لتسوية طبقات التكلفة.");
+                batchQuantity = Convert.ToDouble(value);
+            }
+
+            double pendingSales = 0;
+            if (activeAuditSessionId.HasValue)
+            {
+                using (var command = new SQLiteCommand(@"
+SELECT COALESCE(SUM(Quantity),0)
+FROM InventoryCountPendingMovements
+WHERE SessionId=@S AND BatchId=@B
+  AND MovementType='Sale'
+  AND ProcessingStatus IN ('Pending','Failed');", c, t))
+                {
+                    command.Parameters.AddWithValue("@S", activeAuditSessionId.Value);
+                    command.Parameters.AddWithValue("@B", batchId);
+                    pendingSales = Convert.ToDouble(command.ExecuteScalar());
+                }
+            }
+
+            double layeredQuantity;
+            using (var command = new SQLiteCommand(@"
+SELECT COALESCE(SUM(RemainingQuantity),0)
+FROM InventoryCostLayers
+WHERE ProductId=@P AND BatchId=@B AND RemainingQuantity>0;", c, t))
+            {
+                command.Parameters.AddWithValue("@P", productId);
+                command.Parameters.AddWithValue("@B", batchId);
+                layeredQuantity = Convert.ToDouble(command.ExecuteScalar());
+            }
+
+            double expectedLayerQuantity = Math.Round(batchQuantity - pendingSales, 8,
+                MidpointRounding.AwayFromZero);
+            if (expectedLayerQuantity < -0.00000001 ||
+                Math.Abs(layeredQuantity - expectedLayerQuantity) > 0.00000001)
+                throw new InvalidOperationException(
+                    "لا يمكن تسوية المخزون لأن طبقات التكلفة الحالية لا تطابق رصيد التشغيلة بعد استبعاد المبيعات المعلقة. " +
+                    "يجب مراجعة حركة المخزون والتكلفة أولاً.");
+
+            string sourceType = countVariance ? "CountVariance" : "Adjustment";
+            string movementType = countVariance
+                ? "CountVariance"
+                : quantityDelta > 0 ? "AdjustmentIncrease" : "AdjustmentDecrease";
+            string referenceTable = countVariance ? "InventoryCountItems" : "Batches";
+            int referenceId = sourceRecordId.HasValue ? sourceRecordId.Value : batchId;
+            string timestamp = string.IsNullOrWhiteSpace(createdAt)
+                ? DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
+                : createdAt;
+
+            if (quantityDelta > 0)
+            {
+                int layerId;
+                using (var command = new SQLiteCommand(@"
+INSERT INTO InventoryCostLayers
+(ProductId,BatchId,SourceType,SourceRecordId,SourceItemId,
+ ReceivedAt,UnitCost,OriginalQuantity,RemainingQuantity,CreatedAt)
+VALUES(@P,@B,@ST,@SR,@SI,@D,@C,@Q,@Q,@D);
+SELECT last_insert_rowid();", c, t))
+                {
+                    command.Parameters.AddWithValue("@P", productId);
+                    command.Parameters.AddWithValue("@B", batchId);
+                    command.Parameters.AddWithValue("@ST", sourceType);
+                    command.Parameters.AddWithValue("@SR",
+                        sourceRecordId.HasValue ? (object)sourceRecordId.Value : DBNull.Value);
+                    command.Parameters.AddWithValue("@SI",
+                        sourceItemId.HasValue ? (object)sourceItemId.Value : DBNull.Value);
+                    command.Parameters.AddWithValue("@D", timestamp);
+                    command.Parameters.AddWithValue("@C", unitCost);
+                    command.Parameters.AddWithValue("@Q", quantityDelta);
+                    layerId = Convert.ToInt32(command.ExecuteScalar());
+                }
+
+                InsertCostMovement(c, t, layerId, productId, movementType,
+                    quantityDelta, unitCost, referenceTable, referenceId,
+                    sourceItemId, notes, timestamp);
+                return;
+            }
+
+            double remainingToRemove = Math.Round(-quantityDelta, 8,
+                MidpointRounding.AwayFromZero);
+            var layers = new System.Collections.Generic.List<CostLayerCandidate>();
+            using (var command = new SQLiteCommand(@"
+SELECT Id,UnitCost,RemainingQuantity
+FROM InventoryCostLayers
+WHERE ProductId=@P AND BatchId=@B AND RemainingQuantity>0
+ORDER BY ReceivedAt,Id;", c, t))
+            {
+                command.Parameters.AddWithValue("@P", productId);
+                command.Parameters.AddWithValue("@B", batchId);
+                using (var reader = command.ExecuteReader())
+                    while (reader.Read())
+                        layers.Add(new CostLayerCandidate
+                        {
+                            Id = Convert.ToInt32(reader["Id"]),
+                            UnitCost = Convert.ToDouble(reader["UnitCost"]),
+                            RemainingQuantity = Convert.ToDouble(reader["RemainingQuantity"])
+                        });
+            }
+
+            foreach (var layer in layers)
+            {
+                if (remainingToRemove <= 0.00000001)
+                    break;
+
+                double take = Math.Round(Math.Min(remainingToRemove, layer.RemainingQuantity),
+                    8, MidpointRounding.AwayFromZero);
+                if (take <= 0.00000001)
+                    continue;
+
+                using (var command = new SQLiteCommand(@"
+UPDATE InventoryCostLayers
+SET RemainingQuantity=CASE
+    WHEN RemainingQuantity-@Q<=0.00000001 THEN 0
+    ELSE RemainingQuantity-@Q END
+WHERE Id=@I AND RemainingQuantity+0.00000001>=@Q;", c, t))
+                {
+                    command.Parameters.AddWithValue("@Q", take);
+                    command.Parameters.AddWithValue("@I", layer.Id);
+                    if (command.ExecuteNonQuery() != 1)
+                        throw new InvalidOperationException("تغيرت طبقة التكلفة أثناء تسوية العجز.");
+                }
+
+                InsertCostMovement(c, t, layer.Id, productId, movementType,
+                    -take, layer.UnitCost, referenceTable, referenceId,
+                    sourceItemId, notes, timestamp);
+                remainingToRemove = Math.Round(remainingToRemove - take, 8,
+                    MidpointRounding.AwayFromZero);
+            }
+
+            if (remainingToRemove > 0.00000001)
+                throw new InvalidOperationException(
+                    "طبقات التكلفة لا تغطي كمية العجز المطلوب تسويتها؛ تم إلغاء العملية.");
+        }
+
         public static void RecordPurchaseReceipt(
             SQLiteConnection connection,
             SQLiteTransaction transaction,
