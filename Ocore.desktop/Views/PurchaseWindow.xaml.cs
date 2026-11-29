@@ -82,6 +82,7 @@ namespace Ocore.desktop.Views
             LoadSuppliers();
             LoadProducts();
             UpdateTotal();
+            UpdatePaymentControls();
         }
 
         private void InitializeZoom()
@@ -1698,12 +1699,68 @@ namespace Ocore.desktop.Views
                 }
             }
 
+            double invoiceTotal = invoiceItems
+                .Where(item => item != null)
+                .Sum(item => item.Total);
+
+            string paymentType = GetSelectedPaymentType();
+            string paymentMethod = "";
+            double paidAmount = 0;
+
+            if (paymentType == "Paid")
+            {
+                paidAmount = invoiceTotal;
+                paymentMethod = GetSelectedPaymentMethod();
+            }
+            else if (paymentType == "Partial")
+            {
+                if (!TryReadNumber(PaidAmountTextBox.Text, out paidAmount) ||
+                    IsInvalidNumber(paidAmount) ||
+                    paidAmount <= 0 ||
+                    paidAmount >= invoiceTotal)
+                {
+                    MessageBox.Show(
+                        "في السداد الجزئي، يجب أن يكون المبلغ المدفوع أكبر من صفر وأقل من إجمالي الفاتورة.",
+                        "مبلغ السداد غير صحيح",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    PaidAmountTextBox.Focus();
+                    PaidAmountTextBox.SelectAll();
+                    return;
+                }
+
+                paymentMethod = GetSelectedPaymentMethod();
+            }
+
+            if (paidAmount > 0 &&
+                string.IsNullOrWhiteSpace(paymentMethod))
+            {
+                MessageBox.Show(
+                    "اختر وسيلة الدفع للمبلغ المدفوع.",
+                    "وسيلة الدفع مطلوبة",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                PaymentMethodComboBox.Focus();
+                return;
+            }
+
             int supplierId =
                 Convert.ToInt32(SupplierComboBox.SelectedValue);
 
             var result = MessageBox.Show(
                 "إجمالي الفاتورة: "
                 + TotalTextBlock.Text
+                + "\nنوع السداد: "
+                + (paymentType == "Credit"
+                    ? "آجل بالكامل"
+                    : paymentType == "Paid"
+                        ? "نقدي بالكامل"
+                        : "سداد جزئي")
+                + "\nالمبلغ المدفوع: "
+                + paidAmount.ToString("N2", CultureInfo.CurrentCulture)
+                + " جنيه"
+                + "\nوسيلة الدفع: "
+                + (paidAmount > 0 ? paymentMethod : "لا يوجد")
                 + "\n\nهل تريد حفظ فاتورة الشراء وإضافة الكميات إلى المخزون؟",
                 "تأكيد الحفظ",
                 MessageBoxButton.YesNo,
@@ -1719,7 +1776,9 @@ namespace Ocore.desktop.Views
                     supplierId,
                     InvoiceDatePicker.SelectedDate.Value,
                     invoiceItems.ToList(),
-                    SplitByBatchNumberCheckBox.IsChecked == true);
+                    SplitByBatchNumberCheckBox.IsChecked == true,
+                    paidAmount,
+                    paymentMethod);
 
                 MessageBox.Show(
                     "تم حفظ فاتورة الشراء بنجاح.\nرقم الفاتورة الداخلي: "
@@ -1736,6 +1795,10 @@ namespace Ocore.desktop.Views
                 LinkPendingBarcodeButton.IsEnabled = false;
 
                 InvoiceDatePicker.SelectedDate = DateTime.Today;
+                PaymentTypeComboBox.SelectedIndex = 0;
+                PaymentMethodComboBox.SelectedIndex = 0;
+                PaidAmountTextBox.Text = "0.00";
+                UpdatePaymentControls();
 
                 RefreshInvoiceGrid();
                 UpdateTotal();
@@ -1832,6 +1895,80 @@ namespace Ocore.desktop.Views
                     "N2",
                     CultureInfo.CurrentCulture)
                 + " جنيه";
+
+            if (GetSelectedPaymentType() == "Paid" &&
+                PaidAmountTextBox != null)
+            {
+                PaidAmountTextBox.Text =
+                    total.ToString("N2", CultureInfo.CurrentCulture);
+            }
+        }
+
+        private void PaymentTypeComboBox_SelectionChanged(
+            object sender,
+            SelectionChangedEventArgs e)
+        {
+            UpdatePaymentControls();
+        }
+
+        private string GetSelectedPaymentType()
+        {
+            var selectedItem =
+                PaymentTypeComboBox == null
+                    ? null
+                    : PaymentTypeComboBox.SelectedItem as ComboBoxItem;
+
+            return selectedItem == null
+                ? "Credit"
+                : Convert.ToString(selectedItem.Tag);
+        }
+
+        private string GetSelectedPaymentMethod()
+        {
+            var selectedItem =
+                PaymentMethodComboBox == null
+                    ? null
+                    : PaymentMethodComboBox.SelectedItem as ComboBoxItem;
+
+            return selectedItem == null
+                ? ""
+                : Convert.ToString(selectedItem.Tag);
+        }
+
+        private void UpdatePaymentControls()
+        {
+            if (PaymentTypeComboBox == null ||
+                PaidAmountTextBox == null ||
+                PaymentMethodComboBox == null)
+            {
+                return;
+            }
+
+            string paymentType = GetSelectedPaymentType();
+            bool paymentRequired =
+                paymentType == "Paid" ||
+                paymentType == "Partial";
+
+            PaidAmountTextBox.IsEnabled =
+                paymentType == "Partial";
+
+            PaymentMethodComboBox.IsEnabled =
+                paymentRequired;
+
+            if (paymentType == "Credit")
+            {
+                PaidAmountTextBox.Text = "0.00";
+            }
+            else if (paymentType == "Paid")
+            {
+                double total = invoiceItems == null
+                    ? 0
+                    : invoiceItems.Where(item => item != null)
+                        .Sum(item => item.Total);
+
+                PaidAmountTextBox.Text =
+                    total.ToString("N2", CultureInfo.CurrentCulture);
+            }
         }
 
         private void CloseButton_Click(
