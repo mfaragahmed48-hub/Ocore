@@ -86,6 +86,16 @@ namespace Ocore.desktop.Services
                         si.InvoiceNumber,
                         u.FullName AS EmployeeName,
                         sr.Total,
+                        CASE
+                            WHEN COALESCE(sr.TaxStatus, 'Legacy') = 'Calculated'
+                                THEN COALESCE(sr.TaxableAmount, 0)
+                                   + COALESCE(sr.VatAmount, 0)
+                                   + COALESCE(sr.ScheduleTaxAmount, 0)
+                            ELSE COALESCE(sr.Total, 0)
+                               - COALESCE(sr.DiscountAmount, 0)
+                        END AS AccountingTotal,
+                        COALESCE(sr.RefundAmount, 0) AS RefundAmount,
+                        COALESCE(sr.RefundPaymentMethod, '') AS RefundPaymentMethod,
                         sr.Reason,
                         sr.Status,
                         sr.CreatedAt
@@ -153,6 +163,9 @@ namespace Ocore.desktop.Services
                                 InvoiceNumber = ReadString(reader, "InvoiceNumber"),
                                 EmployeeName = ReadString(reader, "EmployeeName"),
                                 Total = ReadDouble(reader, "Total"),
+                                AccountingTotal = ReadDouble(reader, "AccountingTotal"),
+                                RefundAmount = ReadDouble(reader, "RefundAmount"),
+                                RefundPaymentMethod = ReadString(reader, "RefundPaymentMethod"),
                                 Reason = ReadString(reader, "Reason"),
                                 Status = ReadString(reader, "Status"),
                                 CreatedAt = createdAt.ToString(

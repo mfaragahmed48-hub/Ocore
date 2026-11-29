@@ -84,10 +84,17 @@ namespace Ocore.desktop.Views
             ReturnsCountText.Text =
                 currentReturns.Count.ToString();
 
-            double total = currentReturns.Sum(x => x.Total);
+            double accountingTotal =
+                currentReturns.Sum(x => x.AccountingTotal);
 
-            ReturnsTotalText.Text =
-                total.ToString("N2") + " ج.م";
+            double refundedTotal =
+                currentReturns.Sum(x => x.RefundAmount);
+
+            ReturnsAccountingTotalText.Text =
+                accountingTotal.ToString("N2") + " ج.م";
+
+            ReturnsRefundedTotalText.Text =
+                refundedTotal.ToString("N2") + " ج.م";
         }
 
         // ==========================================
