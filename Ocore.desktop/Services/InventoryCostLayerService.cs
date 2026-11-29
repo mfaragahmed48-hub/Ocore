@@ -384,9 +384,9 @@ WHERE ProductId=@P AND BatchId=@B AND RemainingQuantity>0;", c, t))
             if (double.IsNaN(unitCost) || double.IsInfinity(unitCost) || unitCost < 0)
                 throw new ArgumentOutOfRangeException("unitCost");
 
-            if (!IsUntrackedProduct(c, t, productId))
-                return;
 
+            // Cost layers are maintained for tracked and untracked products.
+            // Keep the adjustment scoped to the exact batch and reject uncovered balances.
             double batchQuantity;
             using (var command = new SQLiteCommand(
                 "SELECT Quantity FROM Batches WHERE Id=@B AND ProductId=@P;", c, t))
