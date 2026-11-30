@@ -192,6 +192,11 @@
                                             Width="2*"
                                             IsReadOnly="True"/>
 
+                        <DataGridTextColumn Header="تاريخ الصلاحية"
+                                            Binding="{Binding ExpiryDate}"
+                                            Width="1.2*"
+                                            IsReadOnly="True"/>
+
                         <DataGridTextColumn Header="وحدة البيع"
                                             Binding="{Binding UnitName}"
                                             Width="0.9*"

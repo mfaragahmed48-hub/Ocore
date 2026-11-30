@@ -27,6 +27,9 @@ namespace Ocore.desktop.Models
 
         public string ItemName { get; set; }
 
+        // تواريخ صلاحية التشغيلات التي خرج منها الصنف في الفاتورة الأصلية
+        public string ExpiryDate { get; set; }
+
         // وحدة البيع الأصلية
         public string UnitName { get; set; }
 

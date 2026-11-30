@@ -313,6 +313,16 @@ namespace Ocore.desktop.Services
                         COALESCE(p.UnitsPerPackage, 0) AS UnitsPerPackage,
                         COALESCE(
                             (
+                                SELECT GROUP_CONCAT(DISTINCT TRIM(b.ExpiryDate))
+                                FROM SalesInvoiceBatchAllocations sia
+                                INNER JOIN Batches b
+                                    ON b.Id = sia.BatchId
+                                WHERE sia.InvoiceItemId = sii.Id
+                                  AND TRIM(COALESCE(b.ExpiryDate, '')) <> ''
+                            ), ''
+                        ) AS ExpiryDate,
+                        COALESCE(
+                            (
                                 SELECT SUM(sri.PackageQuantity)
                                 FROM SalesReturnItems sri
                                 INNER JOIN SalesReturns sr
@@ -354,6 +364,7 @@ namespace Ocore.desktop.Services
 
                             item.EmployeeName = Convert.ToString(reader["EmployeeName"]);
                             item.ProductCode = Convert.ToString(reader["ProductCode"]);
+                            item.ExpiryDate = Convert.ToString(reader["ExpiryDate"]);
 
                             items.Add(item);
                         }
