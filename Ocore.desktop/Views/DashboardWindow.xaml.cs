@@ -1317,6 +1317,32 @@ namespace Ocore.desktop.Views
         }
 
         // ==========================================
+        // مرتجعات الشراء
+        // ==========================================
+
+        private void PurchaseReturnsButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (!permissionService.HasPermission(
+                currentRole,
+                "Purchases.Return"))
+            {
+                MessageBox.Show(
+                    "ليس لديك صلاحية تنفيذ مرتجعات الشراء.",
+                    "صلاحيات المستخدم",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+
+                return;
+            }
+
+            var window = new PurchaseReturnsWindow(currentUserId);
+
+            OpenIndependentWindow(window);
+        }
+
+        // ==========================================
         // إدارة الموردين
         // ==========================================
 
