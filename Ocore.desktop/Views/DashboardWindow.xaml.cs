@@ -95,6 +95,11 @@ namespace Ocore.desktop.Views
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
+            PurchaseReturnsButton.Visibility =
+                permissionService.HasPermission(currentRole, "Purchases.Return")
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
             SalesInvoicesButton.Visibility =
                 permissionService.HasPermission(currentRole, "Sales.View")
                     ? Visibility.Visible
