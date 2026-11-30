@@ -946,10 +946,10 @@ TaxStatus = 'Legacy'
             bool isUntrackedProduct =
                 InventoryCostLayerService.IsUntrackedProduct(
                     connection, transaction, productId);
-            if (!isUntrackedProduct &&
-                allocations.Count(a => a != null && a.AllocatedQuantity > Epsilon) > 1)
-                throw new InvalidOperationException(
-                    "لا يمكن تخصيص أكثر من تشغيلة للصنف الذي يتتبع التشغيلة أو الصلاحية.");
+            // الصنف المتتبع يمكن أن يوزع الكمية على عدة سجلات Batch،
+            // بشرط أن تكون جميع السجلات المختارة من تاريخ الصلاحية نفسه.
+            // يظل كل Batch مستقلاً في الخصم وطبقات التكلفة والمرتجعات.
+            string selectedExpiryDate = null;
 
             var usedBatchIds = new HashSet<int>();
 
@@ -1016,6 +1016,38 @@ TaxStatus = 'Legacy'
                     throw new InvalidOperationException(
                         "لا يمكن البيع من تشغيلة منتهية الصلاحية: " +
                         (allocation.BatchNumber ?? batchId.ToString()));
+                }
+
+                if (!isUntrackedProduct)
+                {
+                    string databaseExpiryDate = (expiryDate ?? string.Empty).Trim();
+                    string requestedExpiryDate =
+                        (allocation.ExpiryDate ?? string.Empty).Trim();
+
+                    // لا نثق بتاريخ الصلاحية القادم من واجهة المستخدم وحده؛
+                    // يجب أن يطابق التاريخ المحفوظ فعليًا في سجل التشغيلة.
+                    if (!string.Equals(
+                        databaseExpiryDate,
+                        requestedExpiryDate,
+                        StringComparison.Ordinal))
+                    {
+                        throw new InvalidOperationException(
+                            "تاريخ صلاحية إحدى التشغيلات تغير أو لا يطابق بيانات المخزون. " +
+                            "أعد اختيار تاريخ الصلاحية للصنف " + productId + ".");
+                    }
+
+                    if (selectedExpiryDate == null)
+                    {
+                        selectedExpiryDate = databaseExpiryDate;
+                    }
+                    else if (!string.Equals(
+                        selectedExpiryDate,
+                        databaseExpiryDate,
+                        StringComparison.Ordinal))
+                    {
+                        throw new InvalidOperationException(
+                            "لا يمكن جمع تشغيلات من تواريخ صلاحية مختلفة في صف بيع واحد.");
+                    }
                 }
 
                 int? activeAuditSessionId =
