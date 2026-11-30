@@ -1042,17 +1042,39 @@ namespace Ocore.desktop.Services
                                         SET
                                             PurchasePrice =
                                                 CASE
-                                                    -- لا نعيد تقييم متوسط التكلفة بكمية لم تدخل الرصيد أثناء الجرد.
+                                                    -- المتوسط للعرض فقط ويُحسب من التكلفة الفعلية للرصيد المتبقي.
+                                                    -- لا تدخل الكمية المؤجلة أثناء الجرد قبل اعتمادها.
                                                     WHEN @DeferQuantity = 1
                                                     THEN COALESCE(PurchasePrice, 0)
-                                                    WHEN COALESCE(Quantity, 0) + @IncomingQuantity > 0
+                                                    WHEN
+                                                        COALESCE((
+                                                            SELECT SUM(RemainingQuantity)
+                                                            FROM InventoryCostLayers
+                                                            WHERE ProductId = @ProductId
+                                                              AND BatchId = @BatchId
+                                                              AND RemainingQuantity > 0
+                                                        ), 0) + @IncomingQuantity > 0
                                                     THEN
                                                         (
-                                                            COALESCE(Quantity, 0) * COALESCE(PurchasePrice, 0)
+                                                            COALESCE((
+                                                                SELECT SUM(RemainingQuantity * UnitCost)
+                                                                FROM InventoryCostLayers
+                                                                WHERE ProductId = @ProductId
+                                                                  AND BatchId = @BatchId
+                                                                  AND RemainingQuantity > 0
+                                                            ), 0)
                                                             + @IncomingCost * @IncomingQuantity
                                                         )
                                                         /
-                                                        (COALESCE(Quantity, 0) + @IncomingQuantity)
+                                                        (
+                                                            COALESCE((
+                                                                SELECT SUM(RemainingQuantity)
+                                                                FROM InventoryCostLayers
+                                                                WHERE ProductId = @ProductId
+                                                                  AND BatchId = @BatchId
+                                                                  AND RemainingQuantity > 0
+                                                            ), 0) + @IncomingQuantity
+                                                        )
                                                     ELSE @IncomingCost
                                                 END,
                                             Quantity =
