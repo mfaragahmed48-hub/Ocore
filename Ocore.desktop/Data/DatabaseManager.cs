@@ -178,6 +178,7 @@ namespace Ocore.desktop.Data
                 InventoryAuditSchema.Ensure(connection);
                 InventoryCostLayerSchema.Ensure(connection);
                 SupplierAccountSchema.Ensure(connection);
+                PurchaseReturnSchema.Ensure(connection);
                 // ترحيل قاعدة البيانات إلى الإصدار 8:
                 // السماح بوجود عدة كروت أسعار مرتبطة بالدواء الأساسي نفسه.
                 if (currentVersion < 8)
@@ -615,6 +616,8 @@ namespace Ocore.desktop.Data
     "SupplierPaymentAllocations",
     "PurchaseInvoices",
     "PurchaseInvoiceItems",
+    "PurchaseReturns",
+    "PurchaseReturnItems",
     "SalesInvoiceItems",
     "SalesInvoiceBatchAllocations",
     "SalesReturns",
@@ -1052,6 +1055,8 @@ AND name IN (
     'CustomerAccountTransactions',
     'SupplierAccountTransactions',
     'SupplierPaymentAllocations',
+    'PurchaseReturns',
+    'PurchaseReturnItems',
     'SalesInvoiceItems',
     'SalesInvoiceBatchAllocations',
     'PrinterConfigurations',
