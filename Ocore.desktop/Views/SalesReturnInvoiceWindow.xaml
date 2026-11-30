@@ -440,7 +440,7 @@
                                       FontSize="13"
                                       Padding="6"
                                       VerticalContentAlignment="Center"
-                                      SelectedIndex="-1">
+                                      SelectedIndex="0">
                                 <ComboBoxItem Content="نقدي"
                                               Tag="Cash"/>
                                 <ComboBoxItem Content="فيزا"
