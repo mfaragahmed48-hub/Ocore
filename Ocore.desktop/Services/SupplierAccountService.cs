@@ -659,7 +659,29 @@ namespace Ocore.desktop.Services
                                 PaymentMethod,
                                 ReferenceType,
                                 Amount,
-                                Notes
+                                Notes,
+                                ReferenceId,
+                                CASE WHEN TransactionType = 'PurchaseInvoice' THEN COALESCE((
+                                    SELECT SUM(ABS(payment.Amount))
+                                    FROM SupplierAccountTransactions payment
+                                    WHERE payment.SupplierId = SupplierAccountTransactions.SupplierId
+                                      AND payment.TransactionType = 'Payment'
+                                      AND payment.ReferenceType = 'PurchaseInvoicePayment'
+                                      AND payment.ReferenceId = SupplierAccountTransactions.ReferenceId
+                                ), 0) ELSE 0 END AS InvoicePaidAmount,
+                                CASE WHEN TransactionType = 'PurchaseInvoice' THEN COALESCE((
+                                    SELECT MAX(payment.PaymentMethod)
+                                    FROM SupplierAccountTransactions payment
+                                    WHERE payment.SupplierId = SupplierAccountTransactions.SupplierId
+                                      AND payment.TransactionType = 'Payment'
+                                      AND payment.ReferenceType = 'PurchaseInvoicePayment'
+                                      AND payment.ReferenceId = SupplierAccountTransactions.ReferenceId
+                                ), '') ELSE '' END AS InvoicePaymentMethod,
+                                CASE WHEN TransactionType = 'Payment'
+                                  AND ReferenceType = 'PurchaseInvoicePayment'
+                                  THEN COALESCE((SELECT Total FROM PurchaseInvoices
+                                    WHERE Id = SupplierAccountTransactions.ReferenceId), 0)
+                                  ELSE 0 END AS RelatedInvoiceTotal
                             FROM SupplierAccountTransactions
                             WHERE SupplierId = @SupplierId
                               AND (@FromDate IS NULL OR date(TransactionDate) >= date(@FromDate))
@@ -704,10 +726,45 @@ namespace Ocore.desktop.Services
                             {
                                 while (reader.Read())
                                 {
-                                    double amount = RoundMoney(
-                                        Convert.ToDouble(reader["Amount"]));
+                                    double amount = RoundMoney(Convert.ToDouble(reader["Amount"]));
+                                    string type = Convert.ToString(reader["TransactionType"]);
+                                    string referenceType = Convert.ToString(reader["ReferenceType"]);
 
-                                    runningBalance = RoundMoney(runningBalance + amount);
+                                    // إخفاء صف الدفعة التلقائية عند سداد الفاتورة بالكامل؛ أثرها يظهر في صف الفاتورة.
+                                    if (type == "Payment" &&
+                                        string.Equals(referenceType, "PurchaseInvoicePayment",
+                                            StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        double relatedInvoiceTotal = RoundMoney(
+                                            Convert.ToDouble(reader["RelatedInvoiceTotal"]));
+                                        if (relatedInvoiceTotal > 0 &&
+                                            Math.Abs(amount) + 0.009 >= relatedInvoiceTotal)
+                                            continue;
+                                    }
+
+                                    double displayedDebit = amount < 0 ? Math.Abs(amount) : 0;
+                                    double displayedCredit = amount > 0 ? amount : 0;
+                                    double balanceChange = amount;
+                                    string description = GetTransactionDescription(type, amount, referenceType);
+                                    string paymentMethod = Convert.ToString(reader["PaymentMethod"]);
+
+                                    if (type == "PurchaseInvoice" && amount > 0)
+                                    {
+                                        double invoicePaidAmount = RoundMoney(
+                                            Convert.ToDouble(reader["InvoicePaidAmount"]));
+                                        if (invoicePaidAmount > 0 && invoicePaidAmount + 0.009 >= amount)
+                                        {
+                                            displayedDebit = invoicePaidAmount;
+                                            displayedCredit = amount;
+                                            balanceChange = RoundMoney(amount - invoicePaidAmount);
+                                            description = "فاتورة شراء مدفوعة بالكامل";
+                                            string invoicePaymentMethod = Convert.ToString(reader["InvoicePaymentMethod"]);
+                                            if (!string.IsNullOrWhiteSpace(invoicePaymentMethod))
+                                                paymentMethod = invoicePaymentMethod;
+                                        }
+                                    }
+
+                                    runningBalance = RoundMoney(runningBalance + balanceChange);
 
                                     DateTime transactionDate;
                                     DateTime.TryParse(
@@ -716,21 +773,16 @@ namespace Ocore.desktop.Services
                                         DateTimeStyles.None,
                                         out transactionDate);
 
-                                    string type = Convert.ToString(reader["TransactionType"]);
-
                                     result.Add(new StatementRow
                                     {
                                         Id = Convert.ToInt32(reader["Id"]),
                                         TransactionDate = transactionDate,
                                         TransactionType = type,
-                                        Description = GetTransactionDescription(
-                                            type,
-                                            amount,
-                                            Convert.ToString(reader["ReferenceType"])),
+                                        Description = description,
                                         ReferenceNumber = Convert.ToString(reader["ReferenceNumber"]),
-                                        PaymentMethod = Convert.ToString(reader["PaymentMethod"]),
-                                        Debit = amount < 0 ? Math.Abs(amount) : 0,
-                                        Credit = amount > 0 ? amount : 0,
+                                        PaymentMethod = paymentMethod,
+                                        Debit = displayedDebit,
+                                        Credit = displayedCredit,
                                         RunningBalance = runningBalance,
                                         Notes = Convert.ToString(reader["Notes"])
                                     });
