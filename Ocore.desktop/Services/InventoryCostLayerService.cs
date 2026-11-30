@@ -581,14 +581,17 @@ SELECT last_insert_rowid();", c, t))
 
             int layerId;
             double unitCost;
+            double originalQuantity;
+            double remainingQuantity;
+
             using (var command = new SQLiteCommand(@"
-SELECT Id,UnitCost
+SELECT Id,UnitCost,OriginalQuantity,RemainingQuantity
 FROM InventoryCostLayers
 WHERE SourceType='ManualAdd'
   AND SourceRecordId=@B
   AND ProductId=@P
   AND BatchId=@B
-LIMIT 1;", c, t))
+ORDER BY Id;", c, t))
             {
                 command.Parameters.AddWithValue("@B", batchId);
                 command.Parameters.AddWithValue("@P", productId);
@@ -597,23 +600,44 @@ LIMIT 1;", c, t))
                     if (!reader.Read())
                         throw new InvalidOperationException(
                             "طبقة تكلفة الإضافة اليدوية المؤجلة غير موجودة.");
+
                     layerId = Convert.ToInt32(reader["Id"]);
                     unitCost = Convert.ToDouble(reader["UnitCost"]);
+                    originalQuantity = Convert.ToDouble(reader["OriginalQuantity"]);
+                    remainingQuantity = Convert.ToDouble(reader["RemainingQuantity"]);
+
+                    if (reader.Read())
+                        throw new InvalidOperationException(
+                            "يوجد أكثر من طبقة تكلفة مرتبطة بالإضافة اليدوية نفسها؛ تم إيقاف التفعيل لمنع ازدواج التكلفة.");
                 }
+            }
+
+            if (double.IsNaN(unitCost) || double.IsInfinity(unitCost) || unitCost < 0 ||
+                Math.Abs(originalQuantity - quantity) > 0.00000001 ||
+                Math.Abs(remainingQuantity) > 0.00000001)
+            {
+                throw new InvalidOperationException(
+                    "كمية أو تكلفة طبقة الإضافة اليدوية لا تطابق الحركة المعلقة، أو أن الطبقة سبق تفعيلها؛ تم إيقاف اعتماد الحركة.");
             }
 
             using (var command = new SQLiteCommand(@"
 UPDATE InventoryCostLayers
 SET RemainingQuantity=RemainingQuantity+@Q
 WHERE Id=@I
-  AND OriginalQuantity+0.00000001>=RemainingQuantity+@Q
-  AND RemainingQuantity<=0.00000001;", c, t))
+  AND ProductId=@P
+  AND BatchId=@B
+  AND SourceType='ManualAdd'
+  AND SourceRecordId=@B
+  AND ABS(OriginalQuantity-@Q)<=0.00000001
+  AND ABS(RemainingQuantity)<=0.00000001;", c, t))
             {
                 command.Parameters.AddWithValue("@Q", quantity);
                 command.Parameters.AddWithValue("@I", layerId);
+                command.Parameters.AddWithValue("@P", productId);
+                command.Parameters.AddWithValue("@B", batchId);
                 if (command.ExecuteNonQuery() != 1)
                     throw new InvalidOperationException(
-                        "تعذر تفعيل طبقة تكلفة الإضافة اليدوية؛ قد تكون الكمية غير مطابقة أو تم تفعيلها سابقًا.");
+                        "تعذر تفعيل طبقة تكلفة الإضافة اليدوية؛ تغيرت بياناتها أو تم تفعيلها سابقًا.");
             }
 
             InsertCostMovement(c, t, layerId, productId, "ManualAddReceipt",
