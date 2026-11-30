@@ -24,26 +24,20 @@ namespace Ocore.desktop.Views
             public string Role { get; set; }
         }
 
-        public PermissionsManagementWindow()
-            : this(GetManagerUserId())
-        {
-        }
-
-        private static int GetManagerUserId()
-        {
-            var users = new UserService().GetAllUsers();
-            var manager = users.FirstOrDefault(u =>
-                string.Equals(u.Role, "Manager",
-                    StringComparison.OrdinalIgnoreCase));
-            return manager == null ? 0 : manager.Id;
-        }
-
         public PermissionsManagementWindow(int userId)
         {
+            if (userId <= 0)
+                throw new ArgumentException("هوية المستخدم غير صحيحة.", nameof(userId));
+
+            permissionService = new PermissionService();
+
+            if (!permissionService.HasPermission(userId, "Permissions.Manage"))
+                throw new UnauthorizedAccessException(
+                    "ليس لديك صلاحية إدارة الصلاحيات.");
+
             InitializeComponent();
 
             currentUserId = userId;
-            permissionService = new PermissionService();
             userService = new UserService();
             permissionCheckBoxes = new List<CheckBox>();
 
@@ -321,7 +315,7 @@ namespace Ocore.desktop.Views
                         .ToList();
 
                     permissionService.SaveRolePermissions(
-                        role, allowedPermissions);
+                        currentUserId, role, allowedPermissions);
                 }
 
                 MessageBox.Show(
