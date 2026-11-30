@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace Ocore.desktop.Models
@@ -38,10 +37,14 @@ namespace Ocore.desktop.Models
 
         public double PreviouslyReturnedFreePackageQuantity { get; set; }
 
-        // Remaining quantities that may still be returned.
+        // Remaining quantities that may still be returned from the original invoice.
         public double RemainingPaidPackageQuantity { get; set; }
 
         public double RemainingFreePackageQuantity { get; set; }
+
+        // Current quantity still available in the original inventory cost layer.
+        // This can be lower than the invoice remainder after sales or consumption.
+        public double AvailableCostLayerQuantity { get; set; }
 
         // Quantities selected for this return, stored internally as packages.
         public double PaidPackageQuantity { get; set; }
