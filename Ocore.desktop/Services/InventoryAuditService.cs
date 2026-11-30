@@ -2926,33 +2926,105 @@ LIMIT 1;", c, t))
                             throw new InvalidOperationException(
                                 "كمية طبقة تكلفة الشراء لا تطابق كمية الحركة المعلقة؛ تم إيقاف الترحيل.");
 
-                        // تحديث متوسط تكلفة التشغيلة وقت دخول الكمية الفعلي فقط.
-                        // ترتيب معالجة الحركات حسب OriginalCreatedAt ثم Id يجعل كل استلام
-                        // يضاف إلى المتوسط بعد الاستلامات الأقدم.
+                        // حساب متوسط العرض من طبقات التكلفة النشطة المتبقية فقط،
+                        // ثم إضافة الاستلام المؤجل بتكلفته الأصلية المستقلة.
+                        // لا نستخدم Batches.PurchasePrice القديم لأنه قد لا يمثل
+                        // تكلفة الرصيد الفعلي بعد البيع أو المرتجعات.
+                        double currentBatchQuantity;
+                        double activeLayerQuantity;
+                        double activeLayerCost;
+
+                        using (var layerBalanceCommand = new SQLiteCommand(@"
+SELECT
+    COALESCE(b.Quantity,0) AS BatchQuantity,
+    COALESCE(SUM(CASE
+        WHEN l.RemainingQuantity > 0 THEN l.RemainingQuantity
+        ELSE 0 END),0) AS LayerQuantity,
+    COALESCE(SUM(CASE
+        WHEN l.RemainingQuantity > 0
+        THEN l.RemainingQuantity * l.UnitCost
+        ELSE 0 END),0) AS LayerCost
+FROM Batches b
+LEFT JOIN InventoryCostLayers l
+    ON l.ProductId=b.ProductId
+   AND l.BatchId=b.Id
+WHERE b.Id=@B AND b.ProductId=@P
+GROUP BY b.Id,b.Quantity;", c, t))
+                        {
+                            layerBalanceCommand.Parameters.AddWithValue("@B", movement.BatchId);
+                            layerBalanceCommand.Parameters.AddWithValue("@P", movement.ProductId);
+
+                            using (var layerBalanceReader = layerBalanceCommand.ExecuteReader())
+                            {
+                                if (!layerBalanceReader.Read())
+                                    throw new InvalidOperationException(
+                                        "تعذر قراءة رصيد التشغيلة وطبقات تكلفتها قبل اعتماد استلام الشراء.");
+
+                                currentBatchQuantity =
+                                    Convert.ToDouble(layerBalanceReader["BatchQuantity"]);
+                                activeLayerQuantity =
+                                    Convert.ToDouble(layerBalanceReader["LayerQuantity"]);
+                                activeLayerCost =
+                                    Convert.ToDouble(layerBalanceReader["LayerCost"]);
+                            }
+                        }
+
+                        if (double.IsNaN(currentBatchQuantity) ||
+                            double.IsInfinity(currentBatchQuantity) ||
+                            currentBatchQuantity < -0.00000001 ||
+                            double.IsNaN(activeLayerQuantity) ||
+                            double.IsInfinity(activeLayerQuantity) ||
+                            activeLayerQuantity < -0.00000001 ||
+                            double.IsNaN(activeLayerCost) ||
+                            double.IsInfinity(activeLayerCost) ||
+                            activeLayerCost < -0.00000001 ||
+                            Math.Abs(currentBatchQuantity - activeLayerQuantity) > 0.00000001)
+                        {
+                            throw new InvalidOperationException(
+                                "رصيد التشغيلة لا يتطابق مع طبقات التكلفة المتبقية؛ تم إيقاف اعتماد استلام الشراء لحماية دقة التكلفة.");
+                        }
+
+                        double updatedAverageDenominator =
+                            activeLayerQuantity + movement.Quantity;
+
+                        if (movement.Quantity <= 0.00000001 ||
+                            updatedAverageDenominator <= 0.00000001)
+                        {
+                            throw new InvalidOperationException(
+                                "كمية استلام الشراء المؤجل غير صالحة لحساب متوسط التكلفة.");
+                        }
+
+                        double updatedAverageCost =
+                            (activeLayerCost +
+                             deferredPurchaseUnitCost * movement.Quantity) /
+                            updatedAverageDenominator;
+
+                        if (double.IsNaN(updatedAverageCost) ||
+                            double.IsInfinity(updatedAverageCost) ||
+                            updatedAverageCost < 0)
+                        {
+                            throw new InvalidOperationException(
+                                "نتجت قيمة متوسط تكلفة غير صالحة بعد اعتماد استلام الشراء.");
+                        }
+
                         using (var command = new SQLiteCommand(@"
 UPDATE Batches
 SET
-    PurchasePrice =
-        CASE
-            WHEN COALESCE(Quantity,0) + @Q > 0
-            THEN
-                (
-                    COALESCE(Quantity,0) * COALESCE(PurchasePrice,0)
-                    + @C * @Q
-                ) / (COALESCE(Quantity,0) + @Q)
-            ELSE @C
-        END,
-    Quantity = COALESCE(Quantity,0) + @Q
-WHERE Id=@B AND ProductId=@P;", c, t))
+    PurchasePrice=@AverageCost,
+    Quantity=COALESCE(Quantity,0)+@Q
+WHERE Id=@B
+  AND ProductId=@P
+  AND ABS(COALESCE(Quantity,0)-@CurrentQuantity)<=0.00000001;", c, t))
                         {
+                            command.Parameters.AddWithValue("@AverageCost", updatedAverageCost);
                             command.Parameters.AddWithValue("@Q", movement.Quantity);
-                            command.Parameters.AddWithValue("@C", deferredPurchaseUnitCost);
                             command.Parameters.AddWithValue("@B", movement.BatchId);
                             command.Parameters.AddWithValue("@P", movement.ProductId);
+                            command.Parameters.AddWithValue("@CurrentQuantity", currentBatchQuantity);
 
                             if (command.ExecuteNonQuery() != 1)
                                 throw new InvalidOperationException(
-                                    "تشغيلة الشراء غير موجودة أو لا تتبع الصنف.");
+                                    "تغير رصيد التشغيلة أثناء اعتماد استلام الشراء أو لم تعد تتبع الصنف.");
                         }
 
                         // تفعيل طبقة التكلفة المؤجلة في نفس المعاملة بعد التحقق من بياناتها.
