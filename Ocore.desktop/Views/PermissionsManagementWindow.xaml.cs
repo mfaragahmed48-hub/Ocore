@@ -71,7 +71,7 @@ namespace Ocore.desktop.Views
 
         private void LoadUsers()
         {
-            var choices = userService.GetAllUsers()
+            var choices = userService.GetAllUsers(currentUserId)
                 .Where(u => u.IsActive && !string.Equals(
                     u.Role, "Manager", StringComparison.OrdinalIgnoreCase))
                 .Select(u => new UserChoice
