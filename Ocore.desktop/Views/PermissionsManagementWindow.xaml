@@ -17,6 +17,90 @@
             <Setter Property="Padding" Value="8,4"/>
             <Setter Property="Margin" Value="0,6,0,0"/>
         </Style>
+
+        <Style x:Key="PermissionCheckBoxStyle" TargetType="CheckBox">
+            <Setter Property="MinHeight" Value="42"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="PermissionBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="#DCE5E1"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="12,8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <ContentPresenter Grid.Column="0"
+                                                  VerticalAlignment="Center"
+                                                  HorizontalAlignment="Stretch"
+                                                  RecognizesAccessKey="True"
+                                                  TextElement.Foreground="{TemplateBinding Foreground}"/>
+
+                                <TextBlock x:Name="PermissionStateText"
+                                           Grid.Column="1"
+                                           Text="ممنوع"
+                                           Margin="12,0,0,0"
+                                           VerticalAlignment="Center"
+                                           FontSize="12"
+                                           FontWeight="Bold"
+                                           Foreground="White"/>
+                            </Grid>
+                        </Border>
+
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="PermissionBorder"
+                                        Property="Background"
+                                        Value="#168653"/>
+                                <Setter TargetName="PermissionBorder"
+                                        Property="BorderBrush"
+                                        Value="#116B42"/>
+                                <Setter TargetName="PermissionStateText"
+                                        Property="Text"
+                                        Value="مسموح"/>
+                            </Trigger>
+
+                            <Trigger Property="IsChecked" Value="False">
+                                <Setter TargetName="PermissionBorder"
+                                        Property="Background"
+                                        Value="#C84B4B"/>
+                                <Setter TargetName="PermissionBorder"
+                                        Property="BorderBrush"
+                                        Value="#A83B3B"/>
+                                <Setter TargetName="PermissionStateText"
+                                        Property="Text"
+                                        Value="ممنوع"/>
+                            </Trigger>
+
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="PermissionBorder"
+                                        Property="BorderBrush"
+                                        Value="#263746"/>
+                            </Trigger>
+
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="PermissionBorder"
+                                        Property="Opacity"
+                                        Value="0.72"/>
+                                <Setter Property="Cursor"
+                                        Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid Margin="20">
