@@ -18,7 +18,7 @@ namespace Ocore.desktop.Views
             managerUserId = userId;
             userService = new UserService();
 
-            User manager = userService.GetAllUsers().Find(
+            User manager = userService.GetAllUsers(managerUserId).Find(
                 u => u.Id == managerUserId &&
                      u.Role == "Manager");
 
