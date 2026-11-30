@@ -780,7 +780,7 @@
                     <TextBlock Text="نوع السداد"
                                Style="{StaticResource FieldLabel}"/>
                     <ComboBox x:Name="PaymentTypeComboBox"
-                              SelectedIndex="0"
+                              SelectedIndex="1"
                               SelectionChanged="PaymentTypeComboBox_SelectionChanged">
                         <ComboBoxItem Content="آجل بالكامل" Tag="Credit"/>
                         <ComboBoxItem Content="نقدي بالكامل" Tag="Paid"/>
