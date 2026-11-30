@@ -138,6 +138,13 @@
                                 Click="PurchaseInvoicesButton_Click"
                                 Visibility="Collapsed"/>
 
+                        <Button x:Name="PurchaseReturnsButton"
+                                Content="↩   مرتجعات الشراء"
+                                Margin="10,3"
+                                Padding="10"
+                                Click="PurchaseReturnsButton_Click"
+                                Visibility="Collapsed"/>
+
                         <Button x:Name="SuppliersManagementButton"
                                 Content="🚚   الموردون"
                                 Margin="10,3"
