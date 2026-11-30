@@ -253,8 +253,10 @@ ORDER BY pii.Id;", connection, transaction))
                                     item.ReturnUnitQuantity = item.RemainingPaidPackageQuantity +
                                                                item.RemainingFreePackageQuantity;
                                     double paidPackages = originalPaid;
+                                    // Keep the source unit price unrounded. The UI and posting service
+                                    // round each returned invoice line, not the unit price.
                                     item.ReturnUnitPrice = paidPackages > QuantityTolerance
-                                        ? RoundMoney(Convert.ToDouble(reader["LineTotal"]) / paidPackages)
+                                        ? Convert.ToDouble(reader["LineTotal"]) / paidPackages
                                         : 0;
                                     item.AvailableUnits = new List<string>();
                                     if (!string.IsNullOrWhiteSpace(item.PackageUnitName))
