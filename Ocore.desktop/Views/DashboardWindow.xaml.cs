@@ -129,19 +129,16 @@ namespace Ocore.desktop.Views
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
-            // مؤشرات الأداء وتقارير المبيعات مخصصة لمدير النظام فقط.
-            bool isManager = string.Equals(
-                currentRole,
-                "Manager",
-                StringComparison.OrdinalIgnoreCase);
-
+            // إظهار مؤشرات الأداء وتقارير المبيعات حسب الصلاحية الفعلية للمستخدم.
             KpiDashboardButton.Visibility =
-                isManager
+                permissionService.HasPermission(
+                    currentUserId, "Kpi.View")
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
             SalesReportsButton.Visibility =
-                isManager
+                permissionService.HasPermission(
+                    currentUserId, "Reports.Sales.View")
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
@@ -1201,13 +1198,12 @@ namespace Ocore.desktop.Views
             object sender,
             RoutedEventArgs e)
         {
-            if (!string.Equals(
-                currentRole,
-                "Manager",
-                StringComparison.OrdinalIgnoreCase))
+            if (!permissionService.HasPermission(
+                currentUserId,
+                "Reports.Sales.View"))
             {
                 MessageBox.Show(
-                    "تقارير المبيعات مخصصة لمدير النظام فقط.",
+                    "ليس لديك صلاحية عرض تقارير المبيعات.",
                     "صلاحيات المستخدم",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
