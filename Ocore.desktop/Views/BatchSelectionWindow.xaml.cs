@@ -373,7 +373,6 @@ namespace Ocore.desktop.Views
                 if (isUntrackedProduct || selected.BatchId != 0 ||
                     selected.GroupAllocations == null || selected.GroupAllocations.Count == 0 ||
                     selected.GroupAllocations.Any(b => b == null || b.BatchId <= 0 ||
-                        b.IsUntrackedProduct ||
                         !string.Equals(NormalizeExpiryDate(b.ExpiryDate), expectedExpiry, StringComparison.Ordinal) ||
                         !IsFinite(b.AvailableQuantity) || b.AvailableQuantity <= 0) ||
                     !HaveSameSalePrice(selected.GroupAllocations))
