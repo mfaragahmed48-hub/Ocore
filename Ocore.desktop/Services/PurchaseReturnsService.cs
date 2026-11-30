@@ -241,6 +241,7 @@ ORDER BY pii.Id;", connection, transaction))
                                         PreviouslyReturnedFreePackageQuantity = previousFree,
                                         RemainingPaidPackageQuantity = Math.Max(0, remainingPaid),
                                         RemainingFreePackageQuantity = Math.Max(0, remainingFree),
+                                        AvailableCostLayerQuantity = Math.Max(0, layerRemaining),
                                         UnitCost = Convert.ToDouble(reader["UnitCost"]),
                                         PurchaseUnitName = Convert.ToString(reader["PurchaseUnitName"]),
                                         PackageUnitName = Convert.ToString(reader["PackageUnitName"]),
