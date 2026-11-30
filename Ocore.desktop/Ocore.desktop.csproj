@@ -154,6 +154,7 @@
     <Compile Include="Models\ProductBatch.cs" />
     <Compile Include="Models\PurchaseInvoice.cs" />
     <Compile Include="Models\PurchaseInvoiceItem.cs" />
+    <Compile Include="Models\PurchaseReturn.cs" />
     <Compile Include="Models\SaleInvoiceDetails.cs" />
     <Compile Include="Models\SaleInvoiceItem.cs" />
     <Compile Include="Models\SalesDailySales.cs" />
