@@ -809,6 +809,26 @@ WHERE Id=@I AND OriginalQuantity+0.00000001>=RemainingQuantity+@Q;", c, t))
 
                 int productId = Convert.ToInt32(productValue);
 
+                // تأكيد أن تخصيص المرتجع يعود لنفس بند البيع ونفس التشغيلة والكمية.
+                using (var allocationValidation = new SQLiteCommand(@"
+SELECT COUNT(*)
+FROM SalesReturnBatchAllocations rba
+INNER JOIN SalesReturnItems sri ON sri.Id = rba.ReturnItemId
+WHERE rba.Id = @ReturnBatchAllocationId
+  AND rba.BatchId = @BatchId
+  AND sri.InvoiceItemId = @InvoiceItemId
+  AND ABS(rba.Quantity - @Quantity) <= 0.00000001;", c, t))
+                {
+                    allocationValidation.Parameters.AddWithValue("@ReturnBatchAllocationId", returnBatchAllocationId);
+                    allocationValidation.Parameters.AddWithValue("@BatchId", batchId);
+                    allocationValidation.Parameters.AddWithValue("@InvoiceItemId", invoiceItemId);
+                    allocationValidation.Parameters.AddWithValue("@Quantity", quantity);
+
+                    if (Convert.ToInt32(allocationValidation.ExecuteScalar()) != 1)
+                        throw new InvalidOperationException(
+                            "تخصيص المرتجع لا يرتبط ببند البيع والتشغيلة والكمية المحددة؛ تم إلغاء العملية.");
+                }
+
                 double originalBatchQuantity;
                 double originalCostAllocationQuantity;
                 double validCostLayerAllocationQuantity;
@@ -969,20 +989,31 @@ VALUES(@ReturnAllocationId,@SourceAllocationId,@LayerId,
         {
             if (returnBatchAllocationId <= 0) throw new ArgumentOutOfRangeException("returnBatchAllocationId");
             int total, pending, batchRestocked;
+            double allocatedCostQuantity, returnBatchQuantity;
             using (var cmd = new SQLiteCommand(@"
-SELECT (SELECT COUNT(*) FROM SalesReturnCostAllocations WHERE ReturnBatchAllocationId=@I),
-       (SELECT COUNT(*) FROM SalesReturnCostAllocations WHERE ReturnBatchAllocationId=@I AND Restocked=0),
-       (SELECT Restocked FROM SalesReturnBatchAllocations WHERE Id=@I);", c, t))
+SELECT
+    (SELECT COUNT(*) FROM SalesReturnCostAllocations WHERE ReturnBatchAllocationId=@I),
+    (SELECT COUNT(*) FROM SalesReturnCostAllocations WHERE ReturnBatchAllocationId=@I AND Restocked=0),
+    (SELECT COALESCE(SUM(Quantity),0) FROM SalesReturnCostAllocations WHERE ReturnBatchAllocationId=@I),
+    (SELECT Quantity FROM SalesReturnBatchAllocations WHERE Id=@I),
+    (SELECT Restocked FROM SalesReturnBatchAllocations WHERE Id=@I);", c, t))
             {
                 cmd.Parameters.AddWithValue("@I", returnBatchAllocationId);
                 using (var rd = cmd.ExecuteReader())
                 {
-                    if (!rd.Read() || rd.IsDBNull(2))
+                    if (!rd.Read() || rd.IsDBNull(3) || rd.IsDBNull(4))
                         throw new InvalidOperationException("تخصيص المرتجع المرتبط بتفعيل التكلفة غير موجود.");
-                    total = Convert.ToInt32(rd[0]); pending = Convert.ToInt32(rd[1]); batchRestocked = Convert.ToInt32(rd[2]);
+                    total = Convert.ToInt32(rd[0]);
+                    pending = Convert.ToInt32(rd[1]);
+                    allocatedCostQuantity = Convert.ToDouble(rd[2]);
+                    returnBatchQuantity = Convert.ToDouble(rd[3]);
+                    batchRestocked = Convert.ToInt32(rd[4]);
                 }
             }
-            if (total == 0) return;
+            if (total == 0 ||
+                Math.Abs(allocatedCostQuantity - returnBatchQuantity) > 0.00000001)
+                throw new InvalidOperationException(
+                    "تخصيصات تكلفة المرتجع غير موجودة أو لا تغطي كامل كمية المرتجع؛ لا يمكن تفعيلها.");
             if (batchRestocked != 1)
                 throw new InvalidOperationException("لا يمكن تفعيل تكلفة مرتجع لم تتم إعادته فعليًا للمخزون.");
             if (pending == 0) return;
