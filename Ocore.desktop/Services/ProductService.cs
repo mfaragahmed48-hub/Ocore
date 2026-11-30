@@ -210,6 +210,26 @@ namespace Ocore.desktop.Services
             }
         }
 
+        private void CheckPermission(
+            int currentUserId,
+            string permissionCode,
+            string errorMessage)
+        {
+            if (currentUserId <= 0)
+            {
+                throw new UnauthorizedAccessException(
+                    "يجب تسجيل الدخول لتنفيذ هذه العملية.");
+            }
+
+            if (!permissionService.HasPermission(
+                currentUserId,
+                permissionCode))
+            {
+                throw new UnauthorizedAccessException(
+                    errorMessage);
+            }
+        }
+
         public bool IsManager(int currentUserId)
         {
             using (var connection = new SQLiteConnection(connectionString))
