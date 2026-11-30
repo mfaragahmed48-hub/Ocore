@@ -481,6 +481,10 @@ namespace Ocore.desktop.Models
 
         // صف تجميعي للعرض فقط وليس Batch مخزنية.
         public bool IsUntrackedGroup { get; set; }
+
+        // صف تجميعي حسب تاريخ الصلاحية؛ يظل كل Batch داخليًا مستقلًا.
+        public bool IsExpiryGroup { get; set; }
+
         public List<SaleInvoiceBatchAllocation> GroupAllocations { get; set; }
 
         // الرصيد المتاح من التشغيلة وقت تحميلها.
