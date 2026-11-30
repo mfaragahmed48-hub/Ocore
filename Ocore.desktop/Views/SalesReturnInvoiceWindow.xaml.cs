@@ -686,6 +686,7 @@ namespace Ocore.desktop.Views
                 if (ItemsDataGrid.ItemsSource == null)
                 {
                     ReturnTotalText.Text = "0.00";
+                    RefundAmountTextBox.Text = "0.00";
                     return;
                 }
 
@@ -713,6 +714,11 @@ namespace Ocore.desktop.Views
 
                 ReturnTotalText.Text =
                     accountingTotal.ToString("N2");
+
+                // المبلغ المصروف افتراضيًا يساوي صافي قيمة المرتجع
+                // بعد الخصومات والضرائب، ويتحدث تلقائيًا مع تغيير الكميات.
+                RefundAmountTextBox.Text =
+                    accountingTotal.ToString("0.00", CultureInfo.InvariantCulture);
 
                 ItemsDataGrid.Items.Refresh();
             }

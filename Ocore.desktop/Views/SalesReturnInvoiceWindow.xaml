@@ -419,10 +419,12 @@
                                        Margin="0,0,0,7"/>
 
                             <TextBox x:Name="RefundAmountTextBox"
-                                     Text="0"
+                                     Text="0.00"
                                      Height="38"
                                      FontSize="14"
                                      Padding="8"
+                                     IsReadOnly="True"
+                                     ToolTip="يتم تحديث المبلغ تلقائيًا ليطابق صافي قيمة المرتجع."
                                      VerticalContentAlignment="Center"
                                      HorizontalContentAlignment="Center"/>
                         </StackPanel>
