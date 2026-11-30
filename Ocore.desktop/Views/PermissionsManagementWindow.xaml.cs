@@ -1,8 +1,9 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Ocore.desktop.Models;
 using Ocore.desktop.Services;
 
@@ -11,144 +12,326 @@ namespace Ocore.desktop.Views
     public partial class PermissionsManagementWindow : Window
     {
         private readonly PermissionService permissionService;
+        private readonly UserService userService;
+        private readonly int currentUserId;
         private readonly List<CheckBox> permissionCheckBoxes;
+        private bool isLoading;
+
+        private sealed class UserChoice
+        {
+            public int Id { get; set; }
+            public string DisplayName { get; set; }
+            public string Role { get; set; }
+        }
 
         public PermissionsManagementWindow()
+            : this(GetManagerUserId())
+        {
+        }
+
+        private static int GetManagerUserId()
+        {
+            var users = new UserService().GetAllUsers();
+            var manager = users.FirstOrDefault(u =>
+                string.Equals(u.Role, "Manager",
+                    StringComparison.OrdinalIgnoreCase));
+            return manager == null ? 0 : manager.Id;
+        }
+
+        public PermissionsManagementWindow(int userId)
         {
             InitializeComponent();
 
+            currentUserId = userId;
             permissionService = new PermissionService();
+            userService = new UserService();
             permissionCheckBoxes = new List<CheckBox>();
 
+            ManagementModeComboBox.SelectionChanged +=
+                ManagementModeComboBox_SelectionChanged;
             RoleComboBox.SelectionChanged += RoleComboBox_SelectionChanged;
+            UserComboBox.SelectionChanged += UserComboBox_SelectionChanged;
 
+            LoadUsers();
+            UpdateMode();
             LoadRolePermissions();
         }
 
-        // معرفة الدور المختار
         private string GetSelectedRole()
         {
-            ComboBoxItem selectedItem =
-                RoleComboBox.SelectedItem as ComboBoxItem;
-
-            if (selectedItem == null)
-                return null;
-
-            return selectedItem.Tag?.ToString();
+            ComboBoxItem item = RoleComboBox.SelectedItem as ComboBoxItem;
+            return item == null ? null : item.Tag?.ToString();
         }
 
-        // تحميل صلاحيات الدور
+        private string GetSelectedMode()
+        {
+            ComboBoxItem item =
+                ManagementModeComboBox.SelectedItem as ComboBoxItem;
+            return item == null ? "Role" : item.Tag?.ToString();
+        }
+
+        private UserChoice GetSelectedUser()
+        {
+            return UserComboBox.SelectedItem as UserChoice;
+        }
+
+        private void LoadUsers()
+        {
+            var choices = userService.GetAllUsers()
+                .Where(u => u.IsActive && !string.Equals(
+                    u.Role, "Manager", StringComparison.OrdinalIgnoreCase))
+                .Select(u => new UserChoice
+                {
+                    Id = u.Id,
+                    DisplayName = u.FullName + " (" + u.Username + ")",
+                    Role = u.Role
+                })
+                .ToList();
+
+            UserComboBox.ItemsSource = choices;
+            if (choices.Count > 0)
+                UserComboBox.SelectedIndex = 0;
+        }
+
+        private void UpdateMode()
+        {
+            bool userMode = GetSelectedMode() == "User";
+            RoleSelectorPanel.Visibility =
+                userMode ? Visibility.Collapsed : Visibility.Visible;
+            UserSelectorPanel.Visibility =
+                userMode ? Visibility.Visible : Visibility.Collapsed;
+
+            PermissionsHeaderText.Text = userMode
+                ? "الصلاحيات الفعلية للمستخدم المحدد"
+                : "صلاحيات الدور المحدد";
+
+            PermissionsHintText.Text = userMode
+                ? "الأخضر يعني مسموح، والأحمر يعني ممنوع. القيمة المعروضة تبدأ من صلاحيات دور المستخدم."
+                : "الأخضر يعني مسموح، والأحمر يعني ممنوع.";
+
+            SavePermissionsButton.IsEnabled =
+                !userMode || GetSelectedUser() != null;
+        }
+
         private void LoadRolePermissions()
         {
-            string role = GetSelectedRole();
-
-            if (string.IsNullOrWhiteSpace(role))
+            if (isLoading)
                 return;
 
-            PermissionsPanel.Children.Clear();
-            permissionCheckBoxes.Clear();
+            string mode = GetSelectedMode();
+            string role;
 
-            var allPermissions =
-                permissionService.GetAllPermissions();
+            if (mode == "User")
+            {
+                UserChoice selectedUser = GetSelectedUser();
+                if (selectedUser == null)
+                {
+                    ClearPermissions();
+                    SavePermissionsButton.IsEnabled = false;
+                    return;
+                }
 
-            var allowedPermissions =
-                new HashSet<string>(
+                role = selectedUser.Role;
+            }
+            else
+            {
+                role = GetSelectedRole();
+            }
+
+            if (string.IsNullOrWhiteSpace(role))
+            {
+                ClearPermissions();
+                return;
+            }
+
+            isLoading = true;
+            try
+            {
+                ClearPermissions();
+
+                var allPermissions = permissionService.GetAllPermissions();
+                var roleAllowed = new HashSet<string>(
                     permissionService.GetPermissions(role),
                     StringComparer.OrdinalIgnoreCase);
 
-            var groups = new Dictionary<string, StackPanel>();
+                Dictionary<string, bool> overrides =
+                    mode == "User"
+                        ? permissionService.GetUserPermissionOverrides(
+                            GetSelectedUser().Id)
+                        : new Dictionary<string, bool>(
+                            StringComparer.OrdinalIgnoreCase);
 
-            foreach (PermissionItem permission in allPermissions)
-            {
-                if (!groups.ContainsKey(permission.PermissionGroup))
+                var groups = new Dictionary<string, StackPanel>(
+                    StringComparer.OrdinalIgnoreCase);
+
+                foreach (PermissionItem permission in allPermissions)
                 {
-                    StackPanel groupPanel = new StackPanel();
-
-                    GroupBox groupBox = new GroupBox
+                    if (!groups.ContainsKey(permission.PermissionGroup))
                     {
-                        Header = permission.PermissionGroup,
-                        Content = groupPanel,
-                        Margin = new Thickness(0, 0, 0, 12),
-                        Padding = new Thickness(10),
-                        FontSize = 15,
-                        FontWeight = FontWeights.Bold
+                        var groupPanel = new StackPanel();
+                        var groupBox = new GroupBox
+                        {
+                            Header = permission.PermissionGroup,
+                            Content = groupPanel,
+                            Margin = new Thickness(0, 0, 0, 12),
+                            Padding = new Thickness(10),
+                            FontSize = 15,
+                            FontWeight = FontWeights.Bold
+                        };
+
+                        groups.Add(permission.PermissionGroup, groupPanel);
+                        PermissionsPanel.Children.Add(groupBox);
+                    }
+
+                    bool isAllowed = roleAllowed.Contains(permission.PermissionCode);
+                    if (mode == "User" &&
+                        overrides.TryGetValue(permission.PermissionCode, out bool individualValue))
+                        isAllowed = individualValue;
+
+                    bool protectedManagerPermission =
+                        mode == "Role" &&
+                        string.Equals(role, "Manager",
+                            StringComparison.OrdinalIgnoreCase) &&
+                        IsProtectedManagerPermission(permission.PermissionCode);
+
+                    var checkBox = new CheckBox
+                    {
+                        Content = permission.PermissionName,
+                        Tag = permission.PermissionCode,
+                        IsChecked = isAllowed,
+                        IsEnabled = !protectedManagerPermission,
+                        FontSize = 14,
+                        Margin = new Thickness(5, 7, 5, 7),
+                        Padding = new Thickness(5),
+                        Foreground = Brushes.White,
+                        Background = isAllowed
+                            ? new SolidColorBrush(Color.FromRgb(22, 134, 83))
+                            : new SolidColorBrush(Color.FromRgb(200, 75, 75))
                     };
 
-                    groups.Add(permission.PermissionGroup, groupPanel);
+                    checkBox.Checked += PermissionCheckBox_StateChanged;
+                    checkBox.Unchecked += PermissionCheckBox_StateChanged;
 
-                    PermissionsPanel.Children.Add(groupBox);
+                    groups[permission.PermissionGroup].Children.Add(checkBox);
+                    permissionCheckBoxes.Add(checkBox);
                 }
 
-                CheckBox checkBox = new CheckBox
-                {
-                    Content = permission.PermissionName,
-                    Tag = permission.PermissionCode,
-                    IsChecked = allowedPermissions.Contains(
-                        permission.PermissionCode),
-                    FontSize = 14,
-                    Margin = new Thickness(5, 7, 5, 7)
-                };
-
-                groups[permission.PermissionGroup].Children.Add(checkBox);
-
-                permissionCheckBoxes.Add(checkBox);
+                SavePermissionsButton.IsEnabled = true;
+            }
+            finally
+            {
+                isLoading = false;
             }
         }
 
-        // تغيير الدور
-        private void RoleComboBox_SelectionChanged(
-            object sender,
-            SelectionChangedEventArgs e)
+        private static bool IsProtectedManagerPermission(string permission)
         {
+            return permission == "Users.View" ||
+                   permission == "Users.Create" ||
+                   permission == "Users.Edit" ||
+                   permission == "Permissions.Manage" ||
+                   permission == "Backup.Create" ||
+                   permission == "Backup.Restore";
+        }
+
+        private void PermissionCheckBox_StateChanged(object sender, RoutedEventArgs e)
+        {
+            var checkBox = sender as CheckBox;
+            if (checkBox == null)
+                return;
+
+            bool allowed = checkBox.IsChecked == true;
+            checkBox.Background = allowed
+                ? new SolidColorBrush(Color.FromRgb(22, 134, 83))
+                : new SolidColorBrush(Color.FromRgb(200, 75, 75));
+        }
+
+        private void ClearPermissions()
+        {
+            PermissionsPanel.Children.Clear();
+            permissionCheckBoxes.Clear();
+        }
+
+        private void ManagementModeComboBox_SelectionChanged(
+            object sender, SelectionChangedEventArgs e)
+        {
+            UpdateMode();
             LoadRolePermissions();
         }
 
-        // حفظ الصلاحيات
-        private void SavePermissions_Click(
-            object sender,
-            RoutedEventArgs e)
+        private void RoleComboBox_SelectionChanged(
+            object sender, SelectionChangedEventArgs e)
         {
-            string role = GetSelectedRole();
+            if (GetSelectedMode() == "Role")
+                LoadRolePermissions();
+        }
 
-            if (string.IsNullOrWhiteSpace(role))
-            {
-                MessageBox.Show("اختر الدور أولاً.");
-                return;
-            }
+        private void UserComboBox_SelectionChanged(
+            object sender, SelectionChangedEventArgs e)
+        {
+            if (GetSelectedMode() == "User")
+                LoadRolePermissions();
+        }
 
-            var allowedPermissions = new List<string>();
-
-            foreach (CheckBox checkBox in permissionCheckBoxes)
-            {
-                if (checkBox.IsChecked == true)
-                {
-                    allowedPermissions.Add(
-                        checkBox.Tag.ToString());
-                }
-            }
-
+        private void SavePermissions_Click(object sender, RoutedEventArgs e)
+        {
             try
             {
-                permissionService.SaveRolePermissions(
-                    role,
-                    allowedPermissions);
+                if (GetSelectedMode() == "User")
+                {
+                    UserChoice selectedUser = GetSelectedUser();
+                    if (selectedUser == null)
+                    {
+                        MessageBox.Show("اختر المستخدم أولاً.");
+                        return;
+                    }
+
+                    var overrides = new Dictionary<string, bool>(
+                        StringComparer.OrdinalIgnoreCase);
+
+                    foreach (CheckBox checkBox in permissionCheckBoxes)
+                    {
+                        string code = checkBox.Tag?.ToString();
+                        if (!string.IsNullOrWhiteSpace(code))
+                            overrides[code] = checkBox.IsChecked == true;
+                    }
+
+                    permissionService.SaveUserPermissionOverrides(
+                        currentUserId, selectedUser.Id, overrides);
+                }
+                else
+                {
+                    string role = GetSelectedRole();
+                    if (string.IsNullOrWhiteSpace(role))
+                    {
+                        MessageBox.Show("اختر الدور أولاً.");
+                        return;
+                    }
+
+                    var allowedPermissions = permissionCheckBoxes
+                        .Where(c => c.IsChecked == true)
+                        .Select(c => c.Tag.ToString())
+                        .ToList();
+
+                    permissionService.SaveRolePermissions(
+                        role, allowedPermissions);
+                }
 
                 MessageBox.Show(
                     "تم حفظ الصلاحيات بنجاح.",
                     "O CORE",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
+
+                LoadRolePermissions();
             }
             catch (Exception ex)
             {
-                Ocore.desktop.ErrorDialog.Show("حفظ صلاحيات الدور", ex);
+                Ocore.desktop.ErrorDialog.Show("حفظ الصلاحيات", ex);
             }
         }
 
-        // إغلاق النافذة
-        private void Close_Click(
-            object sender,
-            RoutedEventArgs e)
+        private void Close_Click(object sender, RoutedEventArgs e)
         {
             Close();
         }
