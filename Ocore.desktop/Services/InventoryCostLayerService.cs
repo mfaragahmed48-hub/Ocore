@@ -129,10 +129,45 @@ SELECT last_insert_rowid();",
             using (var update = new SQLiteCommand(@"
 UPDATE Batches
 SET
-    PurchasePrice = @UnitCost,
+    PurchasePrice =
+        CASE
+            -- أثناء الجرد لا تدخل الكمية المؤجلة في المتوسط قبل اعتمادها.
+            WHEN @DeferQuantity = 1
+            THEN COALESCE(PurchasePrice, 0)
+            WHEN
+                COALESCE((
+                    SELECT SUM(RemainingQuantity)
+                    FROM InventoryCostLayers
+                    WHERE ProductId = @ProductId
+                      AND BatchId = @BatchId
+                      AND RemainingQuantity > 0
+                ), 0) + @ReceivedQuantity > 0
+            THEN
+                (
+                    COALESCE((
+                        SELECT SUM(RemainingQuantity * UnitCost)
+                        FROM InventoryCostLayers
+                        WHERE ProductId = @ProductId
+                          AND BatchId = @BatchId
+                          AND RemainingQuantity > 0
+                    ), 0)
+                    + @UnitCost * @ReceivedQuantity
+                )
+                /
+                (
+                    COALESCE((
+                        SELECT SUM(RemainingQuantity)
+                        FROM InventoryCostLayers
+                        WHERE ProductId = @ProductId
+                          AND BatchId = @BatchId
+                          AND RemainingQuantity > 0
+                    ), 0) + @ReceivedQuantity
+                )
+            ELSE @UnitCost
+        END,
     Quantity = CASE
-        WHEN @DeferQuantity = 1 THEN Quantity
-        ELSE Quantity + @ReceivedQuantity
+        WHEN @DeferQuantity = 1 THEN COALESCE(Quantity, 0)
+        ELSE COALESCE(Quantity, 0) + @ReceivedQuantity
     END
 WHERE Id = @BatchId
   AND ProductId = @ProductId;",
