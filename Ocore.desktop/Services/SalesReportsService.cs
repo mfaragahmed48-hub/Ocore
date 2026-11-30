@@ -610,49 +610,14 @@ ORDER BY SaleDate;";
             return result;
         }
 
-        // التحقق من صلاحية عرض التقارير
+        // التحقق من الصلاحية الفعلية للمستخدم قبل كل عملية تقرير.
+        // تشمل الصلاحية الافتراضية للدور وأي تجاوز فردي بالسماح أو المنع.
         private void ValidateReportPermission(int userId)
         {
-            string sql = @"
-SELECT Role, IsActive
-FROM Users
-WHERE Id = @UserId;";
-
-            string connectionString =
-                "Data Source=" + databaseManager.GetDatabasePath() +
-                ";Version=3;";
-
-            string role = null;
-            bool isActive = false;
-
-            using (var connection = new SQLiteConnection(connectionString))
-            {
-                connection.Open();
-
-                using (var command = new SQLiteCommand(sql, connection))
-                {
-                    command.Parameters.AddWithValue("@UserId", userId);
-
-                    using (var reader = command.ExecuteReader())
-                    {
-                        if (reader.Read())
-                        {
-                            role = reader["Role"].ToString();
-
-                            isActive =
-                                Convert.ToInt32(reader["IsActive"]) == 1;
-                        }
-                    }
-                }
-            }
-
-            if (!isActive || string.IsNullOrWhiteSpace(role))
-            {
-                throw new UnauthorizedAccessException(
-                    "المستخدم غير نشط أو غير موجود.");
-            }
-
-            if (!permissionService.HasPermission(role, "Reports.View"))
+            if (userId <= 0 ||
+                !permissionService.HasPermission(
+                    userId,
+                    "Reports.Sales.View"))
             {
                 throw new UnauthorizedAccessException(
                     "ليس لديك صلاحية عرض تقارير المبيعات.");
