@@ -267,8 +267,17 @@ namespace Ocore.desktop.Views
                 AddRow(Card("صافي المبيعات", d.NetSales, "#16865D", prev.NetSales, true),
                     Card("تكلفة البضاعة المباعة", d.Cost, "#B7791F", prev.Cost, false),
                     Card("المصروفات التشغيلية", d.Expenses, "#B7791F", prev.Expenses, false));
-                AddRow(Card("صافي الربح الفعلي", d.NetProfit, d.NetProfit >= 0 ? "#16865D" : "#A83232",
-                        d.Complete && prev.Complete ? (double?)prev.NetProfit : null, true),
+                AddRow(d.Complete
+                        ? Card(
+                            "صافي الربح الفعلي",
+                            d.NetProfit,
+                            d.NetProfit >= 0 ? "#16865D" : "#A83232",
+                            prev.Complete ? (double?)prev.NetProfit : null,
+                            true)
+                        : Card(
+                            "صافي الربح الفعلي",
+                            "غير مكتمل",
+                            "#B7791F"),
                     Card("عدد فواتير البيع", d.Invoices.ToString("N0"), "#183F36", d.Invoices, prev.Invoices, true),
                     Card("متوسط الفاتورة", d.Average, "#183F36", prev.Average, true));
                 AddRow(Card("إجمالي المرتجعات", d.Returns, "#A83232", prev.Returns, false),
@@ -996,7 +1005,7 @@ namespace Ocore.desktop.Views
                         {
                             data.LowStockItems.Add(new KpiLowStockItem
                             {
-                                ProductName = Convert.ToString(reader["Name"]),
+                                ProductName = Convert.ToString(reader["ProductName"]),
                                 UnitName = Convert.ToString(reader["UnitName"]),
                                 MinimumQuantity = Convert.ToDouble(
                                     reader["MinimumStockLevel"]),
