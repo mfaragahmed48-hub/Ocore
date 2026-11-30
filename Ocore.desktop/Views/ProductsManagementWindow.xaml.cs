@@ -16,7 +16,6 @@ namespace Ocore.desktop.Views
         private readonly int currentUserId;
         private readonly ProductService productService;
         private readonly PermissionService permissionService;
-        private readonly UserService userService;
 
         private List<Product> allProducts;
         private bool isManager;
@@ -32,7 +31,6 @@ namespace Ocore.desktop.Views
 
             productService = new ProductService();
             permissionService = new PermissionService();
-            userService = new UserService();
 
             allProducts = new List<Product>();
 
@@ -79,18 +77,9 @@ namespace Ocore.desktop.Views
 
                 if (!isManager)
                 {
-                    var currentUser = userService.GetAllUsers()
-                        .FirstOrDefault(user => user.Id == currentUserId);
-
-                    if (currentUser == null || !currentUser.IsActive)
-                    {
-                        throw new UnauthorizedAccessException(
-                            "المستخدم غير موجود أو حسابه موقوف.");
-                    }
-
                     canEditProducts =
                         permissionService.HasPermission(
-                            currentUser.Role,
+                            currentUserId,
                             "Products.Edit");
                 }
 
