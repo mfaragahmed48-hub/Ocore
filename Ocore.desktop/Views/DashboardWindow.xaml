@@ -68,6 +68,10 @@
                                 Content="📈   مؤشرات الأداء KPI"
                                 Margin="10,3"
                                 Padding="10"
+                                Background="#D9A441"
+                                Foreground="#183F36"
+                                FontWeight="Bold"
+                                BorderThickness="0"
                                 Visibility="Collapsed"/>
 
                         <Button x:Name="ManagerAccountButton"
