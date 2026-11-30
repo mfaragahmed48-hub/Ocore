@@ -81,33 +81,23 @@ namespace Ocore.desktop.Views
 
             if (previouslySelectedBatchId > 0)
             {
-                targetBatch =
-                    availableBatchAllocations.FirstOrDefault(
-                        x => x.BatchId == previouslySelectedBatchId ||
-                            (x.GroupAllocations != null &&
-                             x.GroupAllocations.Any(b => b.BatchId == previouslySelectedBatchId)));
+                targetBatch = availableBatchAllocations.FirstOrDefault(x =>
+                    x.BatchId == previouslySelectedBatchId ||
+                    (x.GroupAllocations != null &&
+                     x.GroupAllocations.Any(b => b.BatchId == previouslySelectedBatchId)));
             }
 
-            if (targetBatch == null &&
-                availableBatchAllocations.Count > 0)
-            {
+            // لا نحدد تاريخ صلاحية تلقائيًا للصنف المتتبع؛ يجب أن يختاره المستخدم.
+            if (targetBatch == null && isUntrackedProduct && availableBatchAllocations.Count > 0)
                 targetBatch = availableBatchAllocations[0];
-            }
 
             if (targetBatch != null)
             {
                 BatchesDataGrid.SelectedItem = targetBatch;
-
                 if (BatchesDataGrid.Columns.Count > 0)
                 {
-                    BatchesDataGrid.CurrentCell =
-                        new DataGridCellInfo(
-                            targetBatch,
-                            BatchesDataGrid.Columns[0]);
-
-                    BatchesDataGrid.ScrollIntoView(
-                        targetBatch,
-                        BatchesDataGrid.Columns[0]);
+                    BatchesDataGrid.CurrentCell = new DataGridCellInfo(targetBatch, BatchesDataGrid.Columns[0]);
+                    BatchesDataGrid.ScrollIntoView(targetBatch, BatchesDataGrid.Columns[0]);
                 }
             }
             else
@@ -116,59 +106,42 @@ namespace Ocore.desktop.Views
             }
 
             UpdateSummary();
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (targetBatch == null)
+                    return;
 
-            Dispatcher.BeginInvoke(
-                new Action(() =>
+                BatchesDataGrid.UpdateLayout();
+                BatchesDataGrid.Focus();
+
+                if (BatchesDataGrid.Columns.Count > 0)
                 {
-                    if (targetBatch == null)
-                        return;
-
-                    BatchesDataGrid.UpdateLayout();
-
-                    BatchesDataGrid.Focus();
-
-                    if (BatchesDataGrid.Columns.Count > 0)
+                    DataGridRow row = BatchesDataGrid.ItemContainerGenerator
+                        .ContainerFromItem(targetBatch) as DataGridRow;
+                    if (row != null)
                     {
-                        DataGridRow row =
-                            BatchesDataGrid.ItemContainerGenerator
-                                .ContainerFromItem(targetBatch)
-                                as DataGridRow;
-
-                        if (row != null)
+                        FrameworkElement cellContent = BatchesDataGrid.Columns[0].GetCellContent(targetBatch);
+                        DataGridCell cell = cellContent?.Parent as DataGridCell;
+                        if (cell != null)
                         {
-                            FrameworkElement content =
-                                BatchesDataGrid.Columns[0]
-                                    .GetCellContent(targetBatch);
-
-                            DataGridCell cell =
-                                content?.Parent as DataGridCell;
-
-                            if (cell != null)
-                            {
-                                BatchesDataGrid.CurrentCell =
-                                    new DataGridCellInfo(
-                                        targetBatch,
-                                        BatchesDataGrid.Columns[0]);
-
-                                cell.Focus();
-                                Keyboard.Focus(cell);
-                                return;
-                            }
+                            BatchesDataGrid.CurrentCell = new DataGridCellInfo(targetBatch, BatchesDataGrid.Columns[0]);
+                            cell.Focus();
+                            Keyboard.Focus(cell);
+                            return;
                         }
                     }
+                }
 
-                    Keyboard.Focus(BatchesDataGrid);
-                }),
-                System.Windows.Threading.DispatcherPriority.ContextIdle);
+                Keyboard.Focus(BatchesDataGrid);
+            }), System.Windows.Threading.DispatcherPriority.ContextIdle);
         }
-
-
-
 
         private void BuildAvailableBatches(List<ProductBatch> availableBatches)
         {
             var ids = new HashSet<int>();
-            if (availableBatches == null) return;
+            if (availableBatches == null)
+                return;
+
             var batches = availableBatches.Where(b => b != null && b.Id > 0 &&
                 ids.Add(b.Id) && IsFinite(b.Quantity) && b.Quantity > QuantityEpsilon)
                 .OrderBy(b => b.Id).ToList();
@@ -183,16 +156,7 @@ namespace Ocore.desktop.Views
                 foreach (var group in batches.GroupBy(b => Math.Round(b.SalePrice.Value, 6))
                     .OrderBy(g => g.Min(b => b.Id)))
                 {
-                    var members = group.OrderBy(b => b.Id).Select(b =>
-                        new SaleInvoiceBatchAllocation
-                        {
-                            BatchId = b.Id,
-                            BatchNumber = b.BatchNumber,
-                            ExpiryDate = b.ExpiryDate,
-                            SalePrice = b.SalePrice,
-                            AvailableQuantity = b.Quantity,
-                            AllocatedQuantity = 0
-                        }).ToList();
+                    var members = group.OrderBy(b => b.Id).Select(CreateAllocation).ToList();
                     availableBatchAllocations.Add(new SaleInvoiceBatchAllocation
                     {
                         BatchId = 0,
@@ -207,16 +171,57 @@ namespace Ocore.desktop.Views
                 return;
             }
 
-            foreach (ProductBatch b in batches)
+            // التجميع للعرض والاختيار حسب تاريخ الصلاحية فقط.
+            // كل Batch أصلي يظل مستقلًا داخل GroupAllocations.
+            foreach (var group in batches
+                .GroupBy(b => NormalizeExpiryDate(b.ExpiryDate), StringComparer.Ordinal)
+                .OrderBy(g => string.IsNullOrEmpty(g.Key) ? 1 : 0)
+                .ThenBy(g => g.Key, StringComparer.Ordinal))
+            {
+                var members = group.OrderBy(b => b.Id).Select(CreateAllocation).ToList();
+                bool samePrice = HaveSameSalePrice(members);
+
                 availableBatchAllocations.Add(new SaleInvoiceBatchAllocation
                 {
-                    BatchId = b.Id,
-                    BatchNumber = b.BatchNumber,
-                    ExpiryDate = b.ExpiryDate,
-                    SalePrice = b.SalePrice,
-                    AvailableQuantity = b.Quantity,
-                    AllocatedQuantity = 0
+                    BatchId = 0,
+                    BatchNumber = "مجموعة الصلاحية (" + members.Count + " تشغيلة)",
+                    ExpiryDate = string.IsNullOrEmpty(group.Key) ? "بدون تاريخ صلاحية" : group.Key,
+                    SalePrice = samePrice ? members[0].SalePrice : null,
+                    AvailableQuantity = members.Sum(m => m.AvailableQuantity),
+                    IsExpiryGroup = true,
+                    GroupAllocations = members
                 });
+            }
+        }
+
+        private static SaleInvoiceBatchAllocation CreateAllocation(ProductBatch batch)
+        {
+            return new SaleInvoiceBatchAllocation
+            {
+                BatchId = batch.Id,
+                BatchNumber = batch.BatchNumber,
+                ExpiryDate = batch.ExpiryDate,
+                SalePrice = batch.SalePrice,
+                AvailableQuantity = batch.Quantity,
+                AllocatedQuantity = 0
+            };
+        }
+
+        private static string NormalizeExpiryDate(string expiryDate)
+        {
+            return string.IsNullOrWhiteSpace(expiryDate) ? string.Empty : expiryDate.Trim();
+        }
+
+        private static bool HaveSameSalePrice(IList<SaleInvoiceBatchAllocation> allocations)
+        {
+            if (allocations == null || allocations.Count == 0)
+                return false;
+
+            double? firstPrice = allocations[0].SalePrice;
+            return allocations.All(a => a != null &&
+                a.SalePrice.HasValue == firstPrice.HasValue &&
+                (!firstPrice.HasValue ||
+                 Math.Abs(a.SalePrice.Value - firstPrice.Value) <= QuantityEpsilon));
         }
 
         private static bool IsFinite(double value)
@@ -231,7 +236,7 @@ namespace Ocore.desktop.Views
         {
             parsedDate = DateTime.MinValue;
 
-            if (string.IsNullOrWhiteSpace(expiryDate))
+            if (string.IsNullOrWhiteSpace(expiryDate) || string.Equals(expiryDate.Trim(), "بدون تاريخ صلاحية", StringComparison.Ordinal))
                 return false;
 
             return DateTime.TryParseExact(
@@ -247,7 +252,7 @@ namespace Ocore.desktop.Views
         {
             // عدم وجود تاريخ صلاحية يعني أن الصنف بلا صلاحية،
             // وبالتالي لا يمنع بيعه.
-            if (string.IsNullOrWhiteSpace(expiryDate))
+            if (string.IsNullOrWhiteSpace(expiryDate) || string.Equals(expiryDate.Trim(), "بدون تاريخ صلاحية", StringComparison.Ordinal))
                 return false;
 
             DateTime parsedDate;
@@ -267,81 +272,63 @@ namespace Ocore.desktop.Views
 
         private void UpdateSummary()
         {
-            SaleInvoiceBatchAllocation selected =
-                GetSelectedBatch();
-
-            SummaryRequiredText.Text =
-                requiredQuantity.ToString("0.###");
+            SaleInvoiceBatchAllocation selected = GetSelectedBatch();
+            SummaryRequiredText.Text = requiredQuantity.ToString("0.###");
 
             if (selected == null)
             {
                 SummaryAllocatedText.Text = "0";
-                RemainingQuantityText.Text =
-                    requiredQuantity.ToString("0.###");
-
-                AllocationStatusText.Text =
-                    "لم يتم اختيار تشغيلة";
-
-                AllocationStatusText.Foreground =
-                    Brushes.DarkOrange;
-
+                RemainingQuantityText.Text = requiredQuantity.ToString("0.###");
+                AllocationStatusText.Text = "اختر تاريخ الصلاحية أو مجموعة السعر";
+                AllocationStatusText.Foreground = Brushes.DarkOrange;
                 return;
             }
 
-            SummaryAllocatedText.Text =
-                requiredQuantity.ToString("0.###");
-
+            SummaryAllocatedText.Text = requiredQuantity.ToString("0.###");
             RemainingQuantityText.Text = "0";
 
-            if (!IsFinite(requiredQuantity) ||
-                requiredQuantity <= 0)
+            if (!IsFinite(requiredQuantity) || requiredQuantity <= 0)
             {
-                AllocationStatusText.Text =
-                    "الكمية المطلوبة غير صحيحة";
-
-                AllocationStatusText.Foreground =
-                    Brushes.DarkRed;
-
+                AllocationStatusText.Text = "الكمية المطلوبة غير صحيحة";
+                AllocationStatusText.Foreground = Brushes.DarkRed;
                 return;
             }
 
-            if (!IsFinite(selected.AvailableQuantity) ||
-                selected.AvailableQuantity < 0)
+            if (!IsFinite(selected.AvailableQuantity) || selected.AvailableQuantity < 0)
             {
-                AllocationStatusText.Text =
-                    "رصيد التشغيلة غير صحيح";
-
-                AllocationStatusText.Foreground =
-                    Brushes.DarkRed;
-
+                AllocationStatusText.Text = "الرصيد المتاح غير صحيح";
+                AllocationStatusText.Foreground = Brushes.DarkRed;
                 return;
             }
 
             if (!selected.IsUntrackedGroup && IsExpiredOrInvalid(selected.ExpiryDate))
             {
-                AllocationStatusText.Text = "التشغيلة منتهية أو تاريخها غير صحيح";
+                AllocationStatusText.Text = "مجموعة الصلاحية منتهية أو تاريخها غير صحيح";
                 AllocationStatusText.Foreground = Brushes.DarkRed;
                 return;
             }
 
-            if (requiredQuantity >
-                selected.AvailableQuantity + QuantityEpsilon)
+            if (selected.IsExpiryGroup &&
+                (selected.GroupAllocations == null || !HaveSameSalePrice(selected.GroupAllocations)))
             {
-                AllocationStatusText.Text =
-                    "الرصيد المتاح غير كافٍ";
+                AllocationStatusText.Text = "أسعار البيع مختلفة داخل هذا التاريخ؛ لا يمكن جمعها في اختيار واحد";
+                AllocationStatusText.Foreground = Brushes.DarkRed;
+                return;
+            }
 
-                AllocationStatusText.Foreground =
-                    Brushes.DarkRed;
-
+            if (requiredQuantity > selected.AvailableQuantity + QuantityEpsilon)
+            {
+                AllocationStatusText.Text = "الرصيد المتاح غير كافٍ";
+                AllocationStatusText.Foreground = Brushes.DarkRed;
                 return;
             }
 
             AllocationStatusText.Text = selected.IsUntrackedGroup
-                ? "مجموعة السعر جاهزة؛ سيتم الصرف من الأقدم أولًا"
-                : "التشغيلة جاهزة للاختيار";
-
-            AllocationStatusText.Foreground =
-                Brushes.ForestGreen;
+                ? "مجموعة السعر جاهزة للاختيار"
+                : selected.IsExpiryGroup
+                    ? "تاريخ الصلاحية جاهز؛ سيتم توزيع الكمية على تشغيلاته"
+                    : "التشغيلة جاهزة للاختيار";
+            AllocationStatusText.Foreground = Brushes.ForestGreen;
         }
 
         private bool ValidateSelectedBatch(
@@ -352,18 +339,13 @@ namespace Ocore.desktop.Views
 
             if (selected == null)
             {
-                errorMessage =
-                    "اختر تشغيلة واحدة من الجدول أولاً.";
-
+                errorMessage = "اختر تاريخ الصلاحية أو مجموعة السعر من الجدول أولاً.";
                 return false;
             }
 
-            if (!IsFinite(requiredQuantity) ||
-                requiredQuantity <= 0)
+            if (!IsFinite(requiredQuantity) || requiredQuantity <= 0)
             {
-                errorMessage =
-                    "الكمية المطلوبة للصنف غير صحيحة.";
-
+                errorMessage = "الكمية المطلوبة للصنف غير صحيحة.";
                 return false;
             }
 
@@ -382,41 +364,48 @@ namespace Ocore.desktop.Views
                     return false;
                 }
             }
+            else if (selected.IsExpiryGroup)
+            {
+                string expectedExpiry = selected.ExpiryDate == "بدون تاريخ صلاحية"
+                    ? string.Empty
+                    : NormalizeExpiryDate(selected.ExpiryDate);
+
+                if (isUntrackedProduct || selected.BatchId != 0 ||
+                    selected.GroupAllocations == null || selected.GroupAllocations.Count == 0 ||
+                    selected.GroupAllocations.Any(b => b == null || b.BatchId <= 0 ||
+                        b.IsUntrackedProduct ||
+                        !string.Equals(NormalizeExpiryDate(b.ExpiryDate), expectedExpiry, StringComparison.Ordinal) ||
+                        !IsFinite(b.AvailableQuantity) || b.AvailableQuantity <= 0) ||
+                    !HaveSameSalePrice(selected.GroupAllocations))
+                {
+                    errorMessage = "بيانات مجموعة تاريخ الصلاحية غير صحيحة أو تحتوي على أسعار بيع مختلفة.";
+                    return false;
+                }
+            }
             else if (selected.BatchId <= 0)
             {
                 errorMessage = "بيانات التشغيلة المختارة غير صحيحة.";
                 return false;
             }
 
-            if (!IsFinite(selected.AvailableQuantity) ||
-                selected.AvailableQuantity < 0)
+            if (!IsFinite(selected.AvailableQuantity) || selected.AvailableQuantity < 0)
             {
-                errorMessage =
-                    "الرصيد المتاح للتشغيلة غير صحيح.";
-
+                errorMessage = "الرصيد المتاح للتشغيلة غير صحيح.";
                 return false;
             }
 
             if (!selected.IsUntrackedGroup && IsExpiredOrInvalid(selected.ExpiryDate))
             {
-                errorMessage =
-                    "لا يمكن البيع من تشغيلة منتهية الصلاحية " +
-                    "أو تاريخ صلاحيتها غير صحيح.\n\n" +
-                    "التشغيلة: " + selected.BatchNumber +
-                    "\nالصلاحية: " + selected.ExpiryDate;
+                errorMessage = "لا يمكن البيع من مجموعة/تشغيلة منتهية الصلاحية أو تاريخ صلاحيتها غير صحيح.\n\n" +
+                    "الصلاحية: " + selected.ExpiryDate;
                 return false;
             }
 
-            if (requiredQuantity >
-                selected.AvailableQuantity + QuantityEpsilon)
+            if (requiredQuantity > selected.AvailableQuantity + QuantityEpsilon)
             {
-                errorMessage =
-                    "الكمية المطلوبة أكبر من رصيد التشغيلة.\n\n" +
-                    "الكمية المطلوبة: " +
-                    requiredQuantity.ToString("0.###") +
-                    "\nالرصيد المتاح: " +
-                    selected.AvailableQuantity.ToString("0.###");
-
+                errorMessage = "الكمية المطلوبة أكبر من الرصيد المتاح.\n\n" +
+                    "الكمية المطلوبة: " + requiredQuantity.ToString("0.###") +
+                    "\nالرصيد المتاح: " + selected.AvailableQuantity.ToString("0.###");
                 return false;
             }
 
@@ -434,54 +423,55 @@ namespace Ocore.desktop.Views
             object sender,
             RoutedEventArgs e)
         {
-            SaleInvoiceBatchAllocation selected =
-                GetSelectedBatch();
-
+            SaleInvoiceBatchAllocation selected = GetSelectedBatch();
             string errorMessage;
 
-            if (!ValidateSelectedBatch(
-                selected,
-                out errorMessage))
+            if (!ValidateSelectedBatch(selected, out errorMessage))
             {
-                MessageBox.Show(
-                    errorMessage,
-                    "اختيار التشغيلة",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-
+                MessageBox.Show(errorMessage, "اختيار التشغيلة",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
                 UpdateSummary();
                 return;
             }
 
             ConfirmedAllocations = new List<SaleInvoiceBatchAllocation>();
-            if (selected.IsUntrackedGroup)
+
+            if (selected.IsUntrackedGroup || selected.IsExpiryGroup)
             {
                 double remaining = requiredQuantity;
-                foreach (var b in selected.GroupAllocations.OrderBy(x => x.BatchId))
+
+                // التوزيع داخل المجموعة حسب رقم السجل، وليس باختيار تاريخ انتهاء تلقائي.
+                foreach (var batch in selected.GroupAllocations.OrderBy(x => x.BatchId))
                 {
-                    double take = Math.Min(b.AvailableQuantity, remaining);
+                    double take = Math.Min(batch.AvailableQuantity, remaining);
                     if (take > QuantityEpsilon)
+                    {
                         ConfirmedAllocations.Add(new SaleInvoiceBatchAllocation
                         {
-                            BatchId = b.BatchId,
-                            BatchNumber = b.BatchNumber,
-                            ExpiryDate = b.ExpiryDate,
-                            SalePrice = b.SalePrice,
-                            AvailableQuantity = b.AvailableQuantity,
+                            BatchId = batch.BatchId,
+                            BatchNumber = batch.BatchNumber,
+                            ExpiryDate = batch.ExpiryDate,
+                            SalePrice = batch.SalePrice,
+                            AvailableQuantity = batch.AvailableQuantity,
                             AllocatedQuantity = take
                         });
+                    }
+
                     remaining = Math.Max(0, remaining - take);
-                    if (remaining <= QuantityEpsilon) break;
+                    if (remaining <= QuantityEpsilon)
+                        break;
                 }
+
                 if (remaining > QuantityEpsilon)
                 {
                     ConfirmedAllocations = null;
-                    MessageBox.Show("تعذر توزيع الكمية كاملة على تشغيلات مجموعة السعر.",
+                    MessageBox.Show("تعذر توزيع الكمية كاملة على التشغيلات التابعة للمجموعة.",
                         "توزيع التشغيلات", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
             }
             else
+            {
                 ConfirmedAllocations.Add(new SaleInvoiceBatchAllocation
                 {
                     BatchId = selected.BatchId,
@@ -491,6 +481,7 @@ namespace Ocore.desktop.Views
                     AvailableQuantity = selected.AvailableQuantity,
                     AllocatedQuantity = requiredQuantity
                 });
+            }
 
             DialogResult = true;
             Close();
