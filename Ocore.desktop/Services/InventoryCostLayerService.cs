@@ -1190,6 +1190,120 @@ VALUES(@A,@L,@Q,@C,@D);", c, t))
                     "طبقات تكلفة الصنف لا تغطي الكمية المباعة؛ تم إلغاء الفاتورة لحماية دقة التكلفة.");
         }
 
+
+        /// <summary>
+        /// خصم مرتجع الشراء من طبقة التكلفة الأصلية المرتبطة ببند الشراء.
+        /// يجب على المستدعي منع التشغيلة المجمدة بالجرد وتحديث رصيدها في نفس المعاملة.
+        /// </summary>
+        public static void RecordPurchaseReturnCostLayer(
+            SQLiteConnection c, SQLiteTransaction t,
+            int productId, int batchId, int purchaseInvoiceId,
+            int purchaseItemId, int costLayerId, int purchaseReturnId,
+            int purchaseReturnItemId, double quantity, string createdAt)
+        {
+            if (productId <= 0 || batchId <= 0 || purchaseInvoiceId <= 0 ||
+                purchaseItemId <= 0 || costLayerId <= 0 ||
+                purchaseReturnId <= 0 || purchaseReturnItemId <= 0)
+                throw new ArgumentException("بيانات ربط مرتجع الشراء بطبقة التكلفة غير صحيحة.");
+            if (double.IsNaN(quantity) || double.IsInfinity(quantity) || quantity <= 0.00000001)
+                throw new ArgumentOutOfRangeException("quantity");
+
+            using (var cmd = new SQLiteCommand(@"
+SELECT COUNT(*) FROM PurchaseInvoiceItems
+WHERE Id=@I AND InvoiceId=@Invoice AND ProductId=@P AND BatchId=@B;", c, t))
+            {
+                cmd.Parameters.AddWithValue("@I", purchaseItemId);
+                cmd.Parameters.AddWithValue("@Invoice", purchaseInvoiceId);
+                cmd.Parameters.AddWithValue("@P", productId);
+                cmd.Parameters.AddWithValue("@B", batchId);
+                if (Convert.ToInt32(cmd.ExecuteScalar()) != 1)
+                    throw new InvalidOperationException("بند الشراء الأصلي لا يطابق الفاتورة أو الصنف أو التشغيلة.");
+            }
+
+            double cost, original, remaining;
+            using (var cmd = new SQLiteCommand(@"
+SELECT UnitCost,OriginalQuantity,RemainingQuantity
+FROM InventoryCostLayers
+WHERE Id=@L AND ProductId=@P AND BatchId=@B
+  AND SourceType='Purchase' AND SourceRecordId=@Invoice AND SourceItemId=@Item;", c, t))
+            {
+                cmd.Parameters.AddWithValue("@L", costLayerId);
+                cmd.Parameters.AddWithValue("@P", productId);
+                cmd.Parameters.AddWithValue("@B", batchId);
+                cmd.Parameters.AddWithValue("@Invoice", purchaseInvoiceId);
+                cmd.Parameters.AddWithValue("@Item", purchaseItemId);
+                using (var rd = cmd.ExecuteReader())
+                {
+                    if (!rd.Read()) throw new InvalidOperationException("طبقة تكلفة الشراء الأصلية غير موجودة أو غير مطابقة.");
+                    cost = Convert.ToDouble(rd["UnitCost"]);
+                    original = Convert.ToDouble(rd["OriginalQuantity"]);
+                    remaining = Convert.ToDouble(rd["RemainingQuantity"]);
+                    if (rd.Read()) throw new InvalidOperationException("يوجد أكثر من سجل تكلفة مطابق لبند الشراء؛ تم إيقاف المرتجع.");
+                }
+            }
+            if (double.IsNaN(cost) || double.IsInfinity(cost) || cost < 0 ||
+                double.IsNaN(original) || double.IsInfinity(original) || original <= 0 ||
+                double.IsNaN(remaining) || double.IsInfinity(remaining) ||
+                remaining < -0.00000001 || remaining - original > 0.00000001)
+                throw new InvalidOperationException("بيانات طبقة تكلفة الشراء الأصلية غير صالحة.");
+            if (remaining + 0.00000001 < quantity)
+                throw new InvalidOperationException("الكمية المتبقية في طبقة تكلفة الشراء الأصلية لا تكفي؛ قد تكون الكمية بيعت أو سبق إرجاعها.");
+
+            double batchQty, layersQty;
+            using (var cmd = new SQLiteCommand(@"
+SELECT COALESCE((SELECT Quantity FROM Batches WHERE Id=@B AND ProductId=@P),-1),
+       COALESCE((SELECT SUM(RemainingQuantity) FROM InventoryCostLayers WHERE ProductId=@P AND BatchId=@B),0);", c, t))
+            {
+                cmd.Parameters.AddWithValue("@B", batchId);
+                cmd.Parameters.AddWithValue("@P", productId);
+                using (var rd = cmd.ExecuteReader())
+                {
+                    rd.Read();
+                    batchQty = Convert.ToDouble(rd[0]);
+                    layersQty = Convert.ToDouble(rd[1]);
+                }
+            }
+            if (batchQty < -0.00000001)
+                throw new InvalidOperationException("التشغيلة غير موجودة أو لا تخص الصنف.");
+            if (Math.Abs(batchQty - layersQty) > 0.00000001)
+                throw new InvalidOperationException("طبقات تكلفة التشغيلة غير متطابقة مع رصيدها؛ تم إيقاف المرتجع.");
+            if (batchQty + 0.00000001 < quantity)
+                throw new InvalidOperationException("رصيد التشغيلة الحالي لا يكفي لكمية المرتجع.");
+
+            using (var cmd = new SQLiteCommand(@"
+SELECT COUNT(*) FROM InventoryCostLayerMovements
+WHERE MovementType='PurchaseReturn' AND ReferenceTable='PurchaseReturnItems'
+AND ReferenceId=@R AND ReferenceItemId=@RI;", c, t))
+            {
+                cmd.Parameters.AddWithValue("@R", purchaseReturnId);
+                cmd.Parameters.AddWithValue("@RI", purchaseReturnItemId);
+                if (Convert.ToInt32(cmd.ExecuteScalar()) != 0)
+                    throw new InvalidOperationException("تم تسجيل حركة تكلفة بند المرتجع من قبل؛ تم منع تكرار الخصم.");
+            }
+
+            string timestamp = string.IsNullOrWhiteSpace(createdAt)
+                ? DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
+                : createdAt;
+            using (var cmd = new SQLiteCommand(@"
+UPDATE InventoryCostLayers
+SET RemainingQuantity=CASE WHEN RemainingQuantity-@Q<=0.00000001 THEN 0 ELSE RemainingQuantity-@Q END
+WHERE Id=@L AND ProductId=@P AND BatchId=@B AND SourceType='Purchase'
+AND SourceRecordId=@Invoice AND SourceItemId=@Item AND RemainingQuantity+0.00000001>=@Q;", c, t))
+            {
+                cmd.Parameters.AddWithValue("@Q", quantity);
+                cmd.Parameters.AddWithValue("@L", costLayerId);
+                cmd.Parameters.AddWithValue("@P", productId);
+                cmd.Parameters.AddWithValue("@B", batchId);
+                cmd.Parameters.AddWithValue("@Invoice", purchaseInvoiceId);
+                cmd.Parameters.AddWithValue("@Item", purchaseItemId);
+                if (cmd.ExecuteNonQuery() != 1)
+                    throw new InvalidOperationException("تعذر خصم الكمية من طبقة تكلفة الشراء الأصلية.");
+            }
+            InsertCostMovement(c, t, costLayerId, productId, "PurchaseReturn", -quantity, cost,
+                "PurchaseReturnItems", purchaseReturnId, purchaseReturnItemId,
+                "خصم تكلفة مرتجع شراء من طبقة الشراء الأصلية", timestamp);
+        }
+
         private static void InsertCostMovement(
             SQLiteConnection c, SQLiteTransaction t, int layerId, int productId,
             string type, double quantity, double cost, string refTable,
