@@ -1112,6 +1112,10 @@ ORDER BY Name;";
                             }
                         }
 
+                        string initialStockCreatedAt = DateTime.Now.ToString(
+                            "yyyy-MM-dd HH:mm:ss",
+                            CultureInfo.InvariantCulture);
+
                         string generatedCode;
                         string generatedBarcode;
 
@@ -1178,8 +1182,7 @@ ORDER BY Name;";
                                 "@PurchasePrice", product.PurchasePrice);
 
                             command.Parameters.AddWithValue(
-                                "@CreatedAt",
-                                DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+                                "@CreatedAt", initialStockCreatedAt);
 
                             command.ExecuteNonQuery();
                         }
@@ -1245,6 +1248,27 @@ ORDER BY Name;";
 
                                 command.ExecuteNonQuery();
                             }
+
+                            int initialBatchId;
+                            using (var batchIdCommand = new SQLiteCommand(
+                                "SELECT last_insert_rowid();",
+                                connection, transaction))
+                            {
+                                initialBatchId = Convert.ToInt32(
+                                    batchIdCommand.ExecuteScalar());
+                            }
+
+                            // تسجيل تكلفة الرصيد الافتتاحي كطبقة مستقلة،
+                            // حتى تعمل تكلفة FIFO للأصناف المتتبعة وغير المتتبعة.
+                            InventoryCostLayerService.RecordManualBatchAddition(
+                                connection,
+                                transaction,
+                                productId,
+                                initialBatchId,
+                                product.PurchasePrice,
+                                initialQuantity,
+                                initialStockCreatedAt,
+                                false);
                         }
 
                         WriteProductAudit(
