@@ -749,7 +749,8 @@ WHERE SourceType='Purchase' AND SourceItemId=@I LIMIT 1;", c, t))
                 cmd.Parameters.AddWithValue("@I", purchaseItemId);
                 using (var rd = cmd.ExecuteReader())
                 {
-                    if (!rd.Read()) return;
+                    if (!rd.Read())
+                        throw new InvalidOperationException("طبقة تكلفة استلام الشراء المؤجلة غير موجودة؛ تم إيقاف اعتماد حركة المخزون لحماية تطابق الكمية والتكلفة.");
                     layerId = Convert.ToInt32(rd["Id"]);
                     productId = Convert.ToInt32(rd["ProductId"]);
                     unitCost = Convert.ToDouble(rd["UnitCost"]);
