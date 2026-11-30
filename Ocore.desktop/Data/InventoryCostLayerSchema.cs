@@ -15,6 +15,8 @@ namespace Ocore.desktop.Data
             if (connection == null)
                 throw new ArgumentNullException("connection");
 
+            EnsureManualAdditionTypes(connection);
+
             using (var transaction = connection.BeginTransaction())
             {
                 try
@@ -26,7 +28,7 @@ CREATE TABLE IF NOT EXISTS InventoryCostLayers
     ProductId INTEGER NOT NULL,
     BatchId INTEGER NOT NULL,
     SourceType TEXT NOT NULL
-        CHECK (SourceType IN ('Purchase','Opening','Adjustment','Legacy','CountVariance')),
+        CHECK (SourceType IN ('Purchase','Opening','Adjustment','Legacy','CountVariance','ManualAdd')),
     SourceRecordId INTEGER,
     SourceItemId INTEGER,
     ReceivedAt TEXT NOT NULL,
@@ -103,7 +105,7 @@ CREATE TABLE IF NOT EXISTS InventoryCostLayerMovements
     MovementType TEXT NOT NULL
         CHECK (MovementType IN
             ('Receipt','Sale','SaleReturn','AdjustmentIncrease',
-             'AdjustmentDecrease','CountVariance','Opening')),
+             'AdjustmentDecrease','CountVariance','Opening','ManualAddReceipt')),
     QuantityChange REAL NOT NULL CHECK (QuantityChange <> 0),
     UnitCost REAL NOT NULL CHECK (UnitCost >= 0),
     ReferenceTable TEXT NOT NULL DEFAULT '',
@@ -128,6 +130,166 @@ ON InventoryCostLayerMovements(ProductId, CreatedAt, Id);");
                     transaction.Rollback();
                     throw;
                 }
+            }
+        }
+
+
+        private static void EnsureManualAdditionTypes(SQLiteConnection connection)
+        {
+            string costLayersDefinition =
+                GetTableDefinition(connection, "InventoryCostLayers");
+
+            string movementsDefinition =
+                GetTableDefinition(connection, "InventoryCostLayerMovements");
+
+            bool rebuildCostLayers =
+                !string.IsNullOrWhiteSpace(costLayersDefinition) &&
+                costLayersDefinition.IndexOf(
+                    "'ManualAdd'",
+                    StringComparison.OrdinalIgnoreCase) < 0;
+
+            bool rebuildMovements =
+                !string.IsNullOrWhiteSpace(movementsDefinition) &&
+                movementsDefinition.IndexOf(
+                    "'ManualAddReceipt'",
+                    StringComparison.OrdinalIgnoreCase) < 0;
+
+            if (!rebuildCostLayers && !rebuildMovements)
+                return;
+
+            // SQLite cannot alter a CHECK constraint in place. Rebuild only
+            // the affected tables while foreign-key enforcement is temporarily
+            // disabled; all rows and primary keys are copied unchanged.
+            using (var command = new SQLiteCommand(
+                "PRAGMA foreign_keys = OFF;",
+                connection))
+            {
+                command.ExecuteNonQuery();
+            }
+
+            try
+            {
+                using (var transaction = connection.BeginTransaction())
+                {
+                    try
+                    {
+                        if (rebuildCostLayers)
+                        {
+                            Execute(connection, transaction, @"
+CREATE TABLE InventoryCostLayers_Migration
+(
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ProductId INTEGER NOT NULL,
+    BatchId INTEGER NOT NULL,
+    SourceType TEXT NOT NULL
+        CHECK (SourceType IN ('Purchase','Opening','Adjustment','Legacy','CountVariance','ManualAdd')),
+    SourceRecordId INTEGER,
+    SourceItemId INTEGER,
+    ReceivedAt TEXT NOT NULL,
+    UnitCost REAL NOT NULL CHECK (UnitCost >= 0),
+    OriginalQuantity REAL NOT NULL CHECK (OriginalQuantity >= 0),
+    RemainingQuantity REAL NOT NULL CHECK (RemainingQuantity >= 0),
+    CreatedAt TEXT NOT NULL,
+    FOREIGN KEY (ProductId) REFERENCES Products(Id),
+    FOREIGN KEY (BatchId) REFERENCES Batches(Id)
+);");
+
+                            Execute(connection, transaction, @"
+INSERT INTO InventoryCostLayers_Migration
+(
+    Id,ProductId,BatchId,SourceType,SourceRecordId,SourceItemId,
+    ReceivedAt,UnitCost,OriginalQuantity,RemainingQuantity,CreatedAt
+)
+SELECT
+    Id,ProductId,BatchId,SourceType,SourceRecordId,SourceItemId,
+    ReceivedAt,UnitCost,OriginalQuantity,RemainingQuantity,CreatedAt
+FROM InventoryCostLayers;");
+
+                            Execute(connection, transaction,
+                                "DROP TABLE InventoryCostLayers;");
+
+                            Execute(connection, transaction,
+                                "ALTER TABLE InventoryCostLayers_Migration RENAME TO InventoryCostLayers;");
+                        }
+
+                        if (rebuildMovements)
+                        {
+                            Execute(connection, transaction, @"
+CREATE TABLE InventoryCostLayerMovements_Migration
+(
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    CostLayerId INTEGER NOT NULL,
+    ProductId INTEGER NOT NULL,
+    MovementType TEXT NOT NULL
+        CHECK (MovementType IN
+            ('Receipt','Sale','SaleReturn','AdjustmentIncrease',
+             'AdjustmentDecrease','CountVariance','Opening','ManualAddReceipt')),
+    QuantityChange REAL NOT NULL CHECK (QuantityChange <> 0),
+    UnitCost REAL NOT NULL CHECK (UnitCost >= 0),
+    ReferenceTable TEXT NOT NULL DEFAULT '',
+    ReferenceId INTEGER,
+    ReferenceItemId INTEGER,
+    Notes TEXT NOT NULL DEFAULT '',
+    CreatedAt TEXT NOT NULL,
+    FOREIGN KEY (CostLayerId) REFERENCES InventoryCostLayers(Id),
+    FOREIGN KEY (ProductId) REFERENCES Products(Id)
+);");
+
+                            Execute(connection, transaction, @"
+INSERT INTO InventoryCostLayerMovements_Migration
+(
+    Id,CostLayerId,ProductId,MovementType,QuantityChange,UnitCost,
+    ReferenceTable,ReferenceId,ReferenceItemId,Notes,CreatedAt
+)
+SELECT
+    Id,CostLayerId,ProductId,MovementType,QuantityChange,UnitCost,
+    ReferenceTable,ReferenceId,ReferenceItemId,Notes,CreatedAt
+FROM InventoryCostLayerMovements;");
+
+                            Execute(connection, transaction,
+                                "DROP TABLE InventoryCostLayerMovements;");
+
+                            Execute(connection, transaction,
+                                "ALTER TABLE InventoryCostLayerMovements_Migration RENAME TO InventoryCostLayerMovements;");
+                        }
+
+                        transaction.Commit();
+                    }
+                    catch
+                    {
+                        transaction.Rollback();
+                        throw;
+                    }
+                }
+            }
+            finally
+            {
+                using (var command = new SQLiteCommand(
+                    "PRAGMA foreign_keys = ON;",
+                    connection))
+                {
+                    command.ExecuteNonQuery();
+                }
+            }
+        }
+
+        private static string GetTableDefinition(
+            SQLiteConnection connection,
+            string tableName)
+        {
+            using (var command = new SQLiteCommand(@"
+SELECT sql
+FROM sqlite_master
+WHERE type='table'
+  AND name=@Name;",
+                connection))
+            {
+                command.Parameters.AddWithValue("@Name", tableName);
+                object value = command.ExecuteScalar();
+
+                return value == null || value == DBNull.Value
+                    ? null
+                    : Convert.ToString(value);
             }
         }
 
