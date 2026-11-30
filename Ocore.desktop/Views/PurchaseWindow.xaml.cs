@@ -1795,7 +1795,7 @@ namespace Ocore.desktop.Views
                 LinkPendingBarcodeButton.IsEnabled = false;
 
                 InvoiceDatePicker.SelectedDate = DateTime.Today;
-                PaymentTypeComboBox.SelectedIndex = 0;
+                PaymentTypeComboBox.SelectedIndex = 1;
                 PaymentMethodComboBox.SelectedIndex = 0;
                 PaidAmountTextBox.Text = "0.00";
                 UpdatePaymentControls();
