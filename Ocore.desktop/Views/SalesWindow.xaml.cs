@@ -2325,149 +2325,46 @@ namespace Ocore.desktop.Views
                 return;
             }
 
-            // الأصناف المتتبعة فقط تظل مقيدة بتشغيلة واحدة في الصف.
-            if (!item.IsUntrackedProduct && item.BatchAllocations != null &&
-                item.BatchAllocations.Count > 1)
+            List<SaleInvoiceBatchAllocation> updatedTrackedAllocations = null;
+
+            if (!item.IsUntrackedProduct &&
+                item.BatchAllocations != null &&
+                item.BatchAllocations.Count > 0)
             {
-                MessageBox.Show(
-                    "هذا الصف يحتوي على أكثر من تشغيلة.\n\n" +
-                    "أعد اختيار تشغيلة واحدة لهذا الصف قبل تعديل الكمية.",
-                    "تخصيص التشغيلات",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                List<SaleInvoiceBatchAllocation> currentTrackedAllocations =
+                    item.BatchAllocations
+                        .Where(allocation => allocation != null &&
+                            allocation.AllocatedQuantity > BatchQuantityEpsilon)
+                        .ToList();
 
-                e.Cancel = true;
-                return;
-            }
-
-            SaleInvoiceBatchAllocation selectedAllocation = null;
-
-            if (!item.IsUntrackedProduct && item.BatchAllocations != null &&
-                item.BatchAllocations.Count == 1)
-            {
-                selectedAllocation = item.BatchAllocations[0];
-
-                if (selectedAllocation == null)
+                if (currentTrackedAllocations.Count == 0 ||
+                    currentTrackedAllocations.Select(allocation =>
+                        NormalizeAllocationExpiryDate(allocation.ExpiryDate))
+                        .Distinct(StringComparer.Ordinal).Count() != 1)
                 {
                     MessageBox.Show(
-                        "بيانات التشغيلة المرتبطة بهذا الصف غير صحيحة.",
+                        "تخصيصات الصف لا تنتمي إلى تاريخ صلاحية واحد. أعد اختيار تاريخ الصلاحية.",
                         "تخصيص التشغيلات",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
-
                     e.Cancel = true;
                     return;
                 }
 
-                if (!IsFinite(selectedAllocation.AvailableQuantity) ||
-                    selectedAllocation.AvailableQuantity < 0)
-                {
-                    MessageBox.Show(
-                        "الرصيد المتاح للتشغيلة غير صحيح.",
-                        "رصيد التشغيلة",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-
-                    e.Cancel = true;
-                    return;
-                }
-
-                if (IsBatchExpiredOrInvalid(
-                    selectedAllocation.ExpiryDate))
-                {
-                    MessageBox.Show(
-                        "لا يمكن تعديل كمية صف مرتبط بتشغيلة منتهية الصلاحية " +
-                        "أو تاريخ صلاحيتها غير صحيح.\n\n" +
-                        "التشغيلة: " +
-                        selectedAllocation.BatchNumber +
-                        "\nالصلاحية: " +
-                        selectedAllocation.ExpiryDate,
-                        "صلاحية التشغيلة",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-
-                    e.Cancel = true;
-                    return;
-                }
-
-                // إعادة قراءة رصيد التشغيلة الفعلي من المخزون.
-                // ثم خصم تخصيصات الصفوف الأخرى لنفس التشغيلة.
                 List<ProductBatch> currentBatches =
-                    productService.GetAvailableBatches(
-                        currentUserId,
-                        item.ProductId);
+                    productService.GetAvailableBatches(currentUserId, item.ProductId) ??
+                    new List<ProductBatch>();
 
-                ProductBatch currentBatch =
-                    currentBatches == null
-                        ? null
-                        : currentBatches.FirstOrDefault(
-                            x => x != null &&
-                                 x.Id == selectedAllocation.BatchId);
-
-                if (currentBatch == null ||
-                    !IsFinite(currentBatch.Quantity) ||
-                    currentBatch.Quantity < 0)
+                string allocationError;
+                if (!TryBuildTrackedExpiryAllocations(
+                    item, currentBatches, currentTrackedAllocations[0].ExpiryDate,
+                    newPackageQuantity, out updatedTrackedAllocations, out allocationError))
                 {
-                    MessageBox.Show(
-                        "تعذر التحقق من الرصيد الحالي للتشغيلة.\n\n" +
-                        "التشغيلة: " +
-                        selectedAllocation.BatchNumber,
-                        "رصيد التشغيلة",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-
+                    MessageBox.Show(allocationError, "تحديث توزيع التشغيلات",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
                     e.Cancel = true;
                     return;
                 }
-
-                double allocatedByOtherRows =
-                    invoiceItems
-                        .Where(x =>
-                            x != null &&
-                            !ReferenceEquals(x, item) &&
-                            x.ProductId == item.ProductId &&
-                            x.BatchAllocations != null)
-                        .SelectMany(x => x.BatchAllocations)
-                        .Where(allocation =>
-                            allocation != null &&
-                            allocation.BatchId ==
-                                selectedAllocation.BatchId &&
-                            IsFinite(allocation.AllocatedQuantity) &&
-                            allocation.AllocatedQuantity > 0)
-                        .Sum(allocation =>
-                            allocation.AllocatedQuantity);
-
-                double remainingBatchQuantity = Math.Max(
-                    0,
-                    currentBatch.Quantity - allocatedByOtherRows);
-
-                if (newPackageQuantity >
-                    remainingBatchQuantity + BatchQuantityEpsilon)
-                {
-                    MessageBox.Show(
-                        "الكمية الجديدة تتجاوز الرصيد المتبقي للتشغيلة بعد احتساب " +
-                        "الكميات المخصصة في الصفوف الأخرى.\n\n" +
-                        "التشغيلة: " +
-                        selectedAllocation.BatchNumber +
-                        "\nالكمية المطلوبة: " +
-                        newPackageQuantity.ToString("0.###") +
-                        "\nالرصيد الفعلي للتشغيلة: " +
-                        currentBatch.Quantity.ToString("0.###") +
-                        "\nالمخصص في الصفوف الأخرى: " +
-                        allocatedByOtherRows.ToString("0.###") +
-                        "\nالمتبقي لهذا الصف: " +
-                        remainingBatchQuantity.ToString("0.###"),
-                        "رصيد التشغيلة غير كافٍ",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-
-                    e.Cancel = true;
-                    return;
-                }
-
-                // تحديث الرصيد المتاح المسجل لهذا الصف
-                // ليعكس الرصيد المتبقي بعد تخصيص الصفوف الأخرى.
-                selectedAllocation.AvailableQuantity = remainingBatchQuantity;
             }
 
             List<SaleInvoiceBatchAllocation> updatedUntrackedAllocations = null;
@@ -2543,16 +2440,18 @@ namespace Ocore.desktop.Views
 
                     item.Total = newTotal;
 
-                    // الصف مرتبط بتشغيلة واحدة:
-                    // كمية الصرف من هذه التشغيلة تساوي كمية الصف الجديدة.
-                    if (updatedUntrackedAllocations != null)
+                    if (updatedTrackedAllocations != null)
                     {
                         item.BatchAllocations.Clear();
-                        foreach (var allocation in updatedUntrackedAllocations)
+                        foreach (SaleInvoiceBatchAllocation allocation in updatedTrackedAllocations)
                             item.BatchAllocations.Add(allocation);
                     }
-                    else if (selectedAllocation != null)
-                        selectedAllocation.AllocatedQuantity = newPackageQuantity;
+                    else if (updatedUntrackedAllocations != null)
+                    {
+                        item.BatchAllocations.Clear();
+                        foreach (SaleInvoiceBatchAllocation allocation in updatedUntrackedAllocations)
+                            item.BatchAllocations.Add(allocation);
+                    }
 
                     RefreshInvoice(item);
                 }));
@@ -2624,6 +2523,138 @@ namespace Ocore.desktop.Views
         private SaleInvoiceItem GetSelectedInvoiceItem()
         {
             return InvoiceDataGrid.SelectedItem as SaleInvoiceItem;
+        }
+
+
+        private static string NormalizeAllocationExpiryDate(string expiryDate)
+        {
+            return (expiryDate ?? string.Empty).Trim();
+        }
+
+        private bool TryBuildTrackedExpiryAllocations(
+            SaleInvoiceItem item,
+            List<ProductBatch> currentBatches,
+            string expiryDate,
+            double requestedQuantity,
+            out List<SaleInvoiceBatchAllocation> allocations,
+            out string errorMessage)
+        {
+            allocations = new List<SaleInvoiceBatchAllocation>();
+            errorMessage = string.Empty;
+
+            if (item == null || currentBatches == null ||
+                !IsFinite(requestedQuantity) || requestedQuantity <= 0)
+            {
+                errorMessage = "بيانات الصنف أو الكمية غير صحيحة.";
+                return false;
+            }
+
+            string expiryKey = NormalizeAllocationExpiryDate(expiryDate);
+            if (IsBatchExpiredOrInvalid(expiryKey))
+            {
+                errorMessage = "لا يمكن البيع من تاريخ صلاحية منتهٍ أو غير صحيح.";
+                return false;
+            }
+
+            List<ProductBatch> matchingBatches = currentBatches
+                .Where(batch => batch != null && batch.Id > 0 &&
+                    !batch.IsUntrackedProduct &&
+                    string.Equals(NormalizeAllocationExpiryDate(batch.ExpiryDate),
+                        expiryKey, StringComparison.Ordinal))
+                .GroupBy(batch => batch.Id)
+                .Select(group => group.First())
+                .OrderBy(batch => batch.Id)
+                .ToList();
+
+            if (matchingBatches.Count == 0)
+            {
+                errorMessage = "لم تعد هناك تشغيلات متاحة بتاريخ الصلاحية المختار.";
+                return false;
+            }
+
+            bool priceInitialized = false;
+            bool? commonPriceHasValue = null;
+            double commonPrice = 0;
+            var availableBatches = new List<Tuple<ProductBatch, double>>();
+
+            foreach (ProductBatch batch in matchingBatches)
+            {
+                if (!IsFinite(batch.Quantity) || batch.Quantity < 0)
+                {
+                    errorMessage = "يوجد رصيد غير صحيح في إحدى التشغيلات.";
+                    return false;
+                }
+
+                double allocatedByOtherRows = invoiceItems
+                    .Where(row => row != null && !ReferenceEquals(row, item) &&
+                        row.ProductId == item.ProductId && row.BatchAllocations != null)
+                    .SelectMany(row => row.BatchAllocations)
+                    .Where(allocation => allocation != null &&
+                        allocation.BatchId == batch.Id &&
+                        IsFinite(allocation.AllocatedQuantity) &&
+                        allocation.AllocatedQuantity > 0)
+                    .Sum(allocation => allocation.AllocatedQuantity);
+
+                double available = Math.Max(0, batch.Quantity - allocatedByOtherRows);
+                if (available <= BatchQuantityEpsilon)
+                    continue;
+
+                if (!priceInitialized)
+                {
+                    priceInitialized = true;
+                    commonPriceHasValue = batch.SalePrice.HasValue;
+                    if (batch.SalePrice.HasValue)
+                        commonPrice = batch.SalePrice.Value;
+                }
+                else if (commonPriceHasValue != batch.SalePrice.HasValue ||
+                         (batch.SalePrice.HasValue &&
+                          Math.Abs(commonPrice - batch.SalePrice.Value) > BatchQuantityEpsilon))
+                {
+                    errorMessage = "توجد أسعار بيع مختلفة للتشغيلات المتاحة التي تحمل تاريخ الصلاحية نفسه.";
+                    return false;
+                }
+
+                availableBatches.Add(Tuple.Create(batch, available));
+            }
+
+            double totalAvailable = availableBatches.Sum(entry => entry.Item2);
+            if (requestedQuantity > totalAvailable + BatchQuantityEpsilon)
+            {
+                errorMessage = "الرصيد المتبقي لتاريخ الصلاحية المختار لا يكفي الكمية المطلوبة.\n" +
+                    "المتاح: " + totalAvailable.ToString("0.###");
+                return false;
+            }
+
+            double remaining = requestedQuantity;
+            foreach (Tuple<ProductBatch, double> entry in availableBatches)
+            {
+                double take = Math.Min(entry.Item2, remaining);
+                if (take > BatchQuantityEpsilon)
+                {
+                    allocations.Add(new SaleInvoiceBatchAllocation
+                    {
+                        BatchId = entry.Item1.Id,
+                        BatchNumber = entry.Item1.BatchNumber,
+                        ExpiryDate = entry.Item1.ExpiryDate,
+                        SalePrice = entry.Item1.SalePrice,
+                        AvailableQuantity = entry.Item2,
+                        AllocatedQuantity = take
+                    });
+                }
+
+                remaining = Math.Max(0, remaining - take);
+                if (remaining <= BatchQuantityEpsilon)
+                    break;
+            }
+
+            if (remaining > BatchQuantityEpsilon)
+            {
+                allocations.Clear();
+                errorMessage = "تعذر توزيع الكمية كاملة على التشغيلات التابعة لتاريخ الصلاحية المختار.";
+                return false;
+            }
+
+            return allocations.Count > 0;
         }
 
         private void BatchSelectionButton_Click(
@@ -2782,13 +2813,24 @@ namespace Ocore.desktop.Views
                         IsFinite(a.AllocatedQuantity) && a.AllocatedQuantity > 0).ToList();
                 double confirmedTotal = confirmedAllocations.Sum(a => a.AllocatedQuantity);
                 bool samePrice = confirmedAllocations.Count > 0 &&
-                    confirmedAllocations.All(a => a.SalePrice.HasValue &&
-                        Math.Abs(a.SalePrice.Value - confirmedAllocations[0].SalePrice.Value) <= 0.000001);
+                    confirmedAllocations.All(a =>
+                        a.SalePrice.HasValue == confirmedAllocations[0].SalePrice.HasValue &&
+                        (!a.SalePrice.HasValue ||
+                         Math.Abs(a.SalePrice.Value - confirmedAllocations[0].SalePrice.Value) <= BatchQuantityEpsilon));
+
+                bool uniqueBatches = confirmedAllocations.Select(a => a.BatchId)
+                    .Distinct().Count() == confirmedAllocations.Count;
+
+                bool sameExpiryDate = item.IsUntrackedProduct ||
+                    confirmedAllocations.Select(a => NormalizeAllocationExpiryDate(a.ExpiryDate))
+                        .Distinct(StringComparer.Ordinal).Count() == 1;
 
                 if (confirmedAllocations.Count == 0 ||
+                    !uniqueBatches ||
                     Math.Abs(confirmedTotal - item.PackageQuantity) > BatchQuantityEpsilon ||
-                    (!item.IsUntrackedProduct && confirmedAllocations.Count != 1) ||
-                    (item.IsUntrackedProduct && !samePrice))
+                    !sameExpiryDate ||
+                    !samePrice ||
+                    (item.IsUntrackedProduct && confirmedAllocations.Any(a => !a.SalePrice.HasValue)))
                 {
                     MessageBox.Show("بيانات التشغيلات لا تطابق كمية الصف أو سعر المجموعة.",
                         "بيانات تخصيص غير صحيحة", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -3063,78 +3105,36 @@ namespace Ocore.desktop.Views
 
             if (!item.IsUntrackedProduct)
             {
-                if (currentAllocations.Count != 1)
+                string selectedExpiry = currentAllocations[0].ExpiryDate;
+
+                if (currentAllocations.Select(allocation =>
+                    NormalizeAllocationExpiryDate(allocation.ExpiryDate))
+                    .Distinct(StringComparer.Ordinal).Count() != 1)
                 {
                     MessageBox.Show(
-                        "يجب أن يكون للصنف المتتبع تشغيلة واحدة فقط في صف الفاتورة.",
+                        "تخصيصات الصنف لا تنتمي إلى تاريخ صلاحية واحد. أعد اختيار تاريخ الصلاحية.",
                         "تخصيص التشغيلات",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
                     return;
                 }
 
-                SaleInvoiceBatchAllocation oldAllocation =
-                    currentAllocations[0];
-
-                ProductBatch batch = currentBatches.FirstOrDefault(
-                    b => b != null && b.Id == oldAllocation.BatchId);
-
-                if (batch == null ||
-                    !IsFinite(batch.Quantity) ||
-                    batch.Quantity < 0 ||
-                    IsBatchExpiredOrInvalid(batch.ExpiryDate))
+                string allocationError;
+                if (!TryBuildTrackedExpiryAllocations(
+                    item, currentBatches, selectedExpiry, newPackageQuantity,
+                    out updatedAllocations, out allocationError))
                 {
-                    MessageBox.Show(
-                        "التشغيلة المختارة غير متاحة أو منتهية الصلاحية.",
-                        "تخصيص التشغيلات",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
+                    MessageBox.Show(allocationError, "تحديث توزيع التشغيلات",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
-                double allocatedByOtherRows = invoiceItems
-                    .Where(row => row != null &&
-                                  !ReferenceEquals(row, item) &&
-                                  row.ProductId == item.ProductId &&
-                                  row.BatchAllocations != null)
-                    .SelectMany(row => row.BatchAllocations)
-                    .Where(a => a != null &&
-                                a.BatchId == batch.Id &&
-                                IsFinite(a.AllocatedQuantity) &&
-                                a.AllocatedQuantity > 0)
-                    .Sum(a => a.AllocatedQuantity);
-
-                double remainingBatchQuantity = Math.Max(
-                    0, batch.Quantity - allocatedByOtherRows);
-
-                if (newPackageQuantity >
-                    remainingBatchQuantity + BatchQuantityEpsilon)
-                {
-                    MessageBox.Show(
-                        "رصيد التشغيلة لا يكفي للكمية المطلوبة.\n" +
-                        "المتاح: " + remainingBatchQuantity.ToString("0.###") +
-                        " من الوحدة الأساسية P",
-                        "رصيد التشغيلة غير كافٍ",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-                    return;
-                }
-
-                packageSalePrice = batch.SalePrice.HasValue
-                    ? batch.SalePrice.Value
-                    : (oldAllocation.SalePrice.HasValue
-                        ? oldAllocation.SalePrice.Value
+                SaleInvoiceBatchAllocation firstAllocation = updatedAllocations[0];
+                packageSalePrice = firstAllocation.SalePrice.HasValue
+                    ? firstAllocation.SalePrice.Value
+                    : (currentAllocations[0].SalePrice.HasValue
+                        ? currentAllocations[0].SalePrice.Value
                         : searchResult.Product.SalePrice);
-
-                updatedAllocations.Add(new SaleInvoiceBatchAllocation
-                {
-                    BatchId = batch.Id,
-                    BatchNumber = batch.BatchNumber,
-                    ExpiryDate = batch.ExpiryDate,
-                    SalePrice = batch.SalePrice ?? oldAllocation.SalePrice ?? (double?)searchResult.Product.SalePrice,
-                    AvailableQuantity = remainingBatchQuantity,
-                    AllocatedQuantity = newPackageQuantity
-                });
             }
             else
             {
@@ -3314,14 +3314,12 @@ namespace Ocore.desktop.Views
                 errorMessage = "لم يتم اختيار مجموعة سعر أو تشغيلة للصنف: " + item.ItemName;
                 return false;
             }
-            if (!item.IsUntrackedProduct && item.BatchAllocations.Count != 1)
-            {
-                errorMessage = "يجب تخصيص تشغيلة واحدة فقط للصف الخاص بالصنف: " + item.ItemName;
-                return false;
-            }
-
             var ids = new HashSet<int>();
-            double? commonPrice = null;
+            string commonExpiryDate = null;
+            bool priceInitialized = false;
+            bool? commonPriceHasValue = null;
+            double commonPrice = 0;
+
             foreach (SaleInvoiceBatchAllocation a in item.BatchAllocations)
             {
                 if (a == null || a.BatchId <= 0 || !IsFinite(a.AllocatedQuantity) ||
@@ -3332,24 +3330,43 @@ namespace Ocore.desktop.Views
                     errorMessage = "بيانات إحدى التشغيلات أو كمية الصرف غير صحيحة للصنف: " + item.ItemName;
                     return false;
                 }
-                if (!item.IsUntrackedProduct && IsBatchExpiredOrInvalid(a.ExpiryDate))
+                if (!item.IsUntrackedProduct)
                 {
-                    errorMessage = "لا يمكن البيع من تشغيلة منتهية الصلاحية أو تاريخها غير صحيح: " + a.BatchNumber;
+                    if (IsBatchExpiredOrInvalid(a.ExpiryDate))
+                    {
+                        errorMessage = "لا يمكن البيع من تشغيلة منتهية الصلاحية أو تاريخها غير صحيح: " + a.BatchNumber;
+                        return false;
+                    }
+
+                    string allocationExpiry = NormalizeAllocationExpiryDate(a.ExpiryDate);
+                    if (commonExpiryDate == null)
+                        commonExpiryDate = allocationExpiry;
+                    else if (!string.Equals(commonExpiryDate, allocationExpiry, StringComparison.Ordinal))
+                    {
+                        errorMessage = "يجب أن تكون جميع التشغيلات المخصصة للصف من تاريخ الصلاحية نفسه.";
+                        return false;
+                    }
+                }
+
+                if (!priceInitialized)
+                {
+                    priceInitialized = true;
+                    commonPriceHasValue = a.SalePrice.HasValue;
+                    if (a.SalePrice.HasValue)
+                        commonPrice = a.SalePrice.Value;
+                }
+                else if (commonPriceHasValue != a.SalePrice.HasValue ||
+                         (a.SalePrice.HasValue &&
+                          Math.Abs(commonPrice - a.SalePrice.Value) > BatchQuantityEpsilon))
+                {
+                    errorMessage = "لا يمكن جمع تشغيلات مختلفة السعر في صف بيع واحد.";
                     return false;
                 }
-                if (item.IsUntrackedProduct)
+
+                if (item.IsUntrackedProduct && !a.SalePrice.HasValue)
                 {
-                    if (!a.SalePrice.HasValue)
-                    {
-                        errorMessage = "سعر البيع غير محدد لإحدى تشغيلات الصنف: " + item.ItemName;
-                        return false;
-                    }
-                    if (!commonPrice.HasValue) commonPrice = a.SalePrice.Value;
-                    else if (Math.Abs(commonPrice.Value - a.SalePrice.Value) > 0.000001)
-                    {
-                        errorMessage = "لا يمكن جمع تشغيلات مختلفة السعر في صف بيع واحد.";
-                        return false;
-                    }
+                    errorMessage = "سعر البيع غير محدد لإحدى تشغيلات الصنف: " + item.ItemName;
+                    return false;
                 }
                 allocatedTotal = Math.Round(allocatedTotal + a.AllocatedQuantity, 8);
             }
@@ -3395,7 +3412,10 @@ namespace Ocore.desktop.Views
                 }
             }
             if (positive.Count == 0 || Math.Abs(allocated - required) > BatchQuantityEpsilon) valid = false;
-            if (!item.IsUntrackedProduct && positive.Count > 1) valid = false;
+            if (!item.IsUntrackedProduct && positive.Count > 1 &&
+                positive.Select(a => NormalizeAllocationExpiryDate(a.ExpiryDate))
+                    .Distinct(StringComparer.Ordinal).Count() != 1)
+                valid = false;
 
             BatchRequiredText.Text = IsFinite(required) ? required.ToString("0.###") : "—";
             BatchAllocatedText.Text = IsFinite(allocated) ? allocated.ToString("0.###") : "—";
@@ -3419,7 +3439,7 @@ namespace Ocore.desktop.Views
             {
                 BatchAllocationStatusText.Text = item.IsUntrackedProduct
                     ? "مجموعة السعر موزعة على " + positive.Count + " تشغيلة"
-                    : "التشغيلة محددة والكمية مطابقة";
+                    : "تاريخ الصلاحية محدد وموزع على " + positive.Count + " تشغيلة";
                 BatchAllocationStatusText.Foreground = System.Windows.Media.Brushes.ForestGreen;
             }
         }
