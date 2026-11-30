@@ -217,9 +217,20 @@ ORDER BY PermissionGroup, PermissionName;";
             return result;
         }
 
-        // حفظ صلاحيات الدور. يمكن تعديل دور المدير باستثناء الصلاحيات المحمية.
-        public void SaveRolePermissions(string role, List<string> allowedPermissions)
+        // حفظ صلاحيات الدور بعد التحقق من صلاحية المستخدم الذي ينفذ العملية.
+        // يمكن تعديل دور المدير باستثناء الصلاحيات المحمية.
+        public void SaveRolePermissions(
+            int actorUserId,
+            string role,
+            List<string> allowedPermissions)
         {
+            if (actorUserId <= 0)
+                throw new ArgumentException("هوية المستخدم غير صحيحة.", nameof(actorUserId));
+
+            if (!HasPermission(actorUserId, "Permissions.Manage"))
+                throw new UnauthorizedAccessException(
+                    "ليس لديك صلاحية إدارة الصلاحيات.");
+
             if (string.IsNullOrWhiteSpace(role))
                 throw new ArgumentException("الدور غير صحيح.");
 
