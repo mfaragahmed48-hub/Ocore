@@ -198,35 +198,23 @@ WHERE Id = @BatchId
             int batchId,
             int? activeAuditSessionId)
         {
-            double batchQuantity;
-            double previousUnitCost;
-            string receivedAt;
+            if (productId <= 0 || batchId <= 0)
+                throw new ArgumentException("بيانات الصنف أو التشغيلة غير صحيحة.");
 
+            double batchQuantity;
             using (var command = new SQLiteCommand(@"
-SELECT
-    COALESCE(b.Quantity,0) AS Quantity,
-    COALESCE(b.PurchasePrice,0) AS PurchasePrice,
-    COALESCE((
-        SELECT MIN(pi.CreatedAt)
-        FROM PurchaseInvoiceItems pii
-        INNER JOIN PurchaseInvoices pi ON pi.Id=pii.InvoiceId
-        WHERE pii.BatchId=b.Id
-    ),'') AS ReceivedAt
-FROM Batches b
-WHERE b.Id=@BatchId AND b.ProductId=@ProductId;",
+SELECT COALESCE(Quantity,0)
+FROM Batches
+WHERE Id=@BatchId AND ProductId=@ProductId;",
                 connection, transaction))
             {
                 command.Parameters.AddWithValue("@BatchId", batchId);
                 command.Parameters.AddWithValue("@ProductId", productId);
-                using (var reader = command.ExecuteReader())
-                {
-                    if (!reader.Read())
-                        throw new InvalidOperationException(
-                            "تعذر قراءة رصيد التشغيلة القديمة قبل تحديث تكلفتها.");
-                    batchQuantity = Convert.ToDouble(reader["Quantity"]);
-                    previousUnitCost = Convert.ToDouble(reader["PurchasePrice"]);
-                    receivedAt = Convert.ToString(reader["ReceivedAt"]);
-                }
+                object value = command.ExecuteScalar();
+                if (value == null || value == DBNull.Value)
+                    throw new InvalidOperationException(
+                        "التشغيلة غير موجودة للتحقق من طبقات التكلفة.");
+                batchQuantity = Convert.ToDouble(value);
             }
 
             double pendingSales = 0;
@@ -260,59 +248,18 @@ WHERE ProductId=@ProductId AND BatchId=@BatchId
                 existingLayerQuantity = Convert.ToDouble(command.ExecuteScalar());
             }
 
-            double uncoveredQuantity = Math.Round(
-                batchQuantity - pendingSales - existingLayerQuantity, 8);
-            if (uncoveredQuantity <= 0.00000001)
-                return;
+            double expectedLayerQuantity = Math.Round(
+                batchQuantity - pendingSales, 8,
+                MidpointRounding.AwayFromZero);
 
-            if (string.IsNullOrWhiteSpace(receivedAt))
-                receivedAt = "0001-01-01 00:00:00";
-
-            int legacyLayerId;
-            using (var command = new SQLiteCommand(@"
-INSERT INTO InventoryCostLayers
-(
-    ProductId,BatchId,SourceType,SourceRecordId,SourceItemId,
-    ReceivedAt,UnitCost,OriginalQuantity,RemainingQuantity,CreatedAt
-)
-VALUES
-(
-    @ProductId,@BatchId,'Legacy',NULL,NULL,
-    @ReceivedAt,@UnitCost,@Quantity,@Quantity,@CreatedAt
-);
-SELECT last_insert_rowid();",
-                connection, transaction))
+            if (expectedLayerQuantity < -0.00000001 ||
+                Math.Abs(existingLayerQuantity - expectedLayerQuantity) > 0.00000001)
             {
-                command.Parameters.AddWithValue("@ProductId", productId);
-                command.Parameters.AddWithValue("@BatchId", batchId);
-                command.Parameters.AddWithValue("@ReceivedAt", receivedAt);
-                command.Parameters.AddWithValue("@UnitCost", previousUnitCost);
-                command.Parameters.AddWithValue("@Quantity", uncoveredQuantity);
-                command.Parameters.AddWithValue("@CreatedAt", receivedAt);
-                legacyLayerId = Convert.ToInt32(command.ExecuteScalar());
-            }
-
-            using (var command = new SQLiteCommand(@"
-INSERT INTO InventoryCostLayerMovements
-(
-    CostLayerId,ProductId,MovementType,QuantityChange,UnitCost,
-    ReferenceTable,ReferenceId,ReferenceItemId,Notes,CreatedAt
-)
-VALUES
-(
-    @LayerId,@ProductId,'Opening',@Quantity,@UnitCost,
-    'Batches',@BatchId,NULL,
-    'تثبيت تكلفة الرصيد السابق قبل تسجيل تكلفة شراء جديدة',@CreatedAt
-);",
-                connection, transaction))
-            {
-                command.Parameters.AddWithValue("@LayerId", legacyLayerId);
-                command.Parameters.AddWithValue("@ProductId", productId);
-                command.Parameters.AddWithValue("@Quantity", uncoveredQuantity);
-                command.Parameters.AddWithValue("@UnitCost", previousUnitCost);
-                command.Parameters.AddWithValue("@BatchId", batchId);
-                command.Parameters.AddWithValue("@CreatedAt", receivedAt);
-                command.ExecuteNonQuery();
+                throw new InvalidOperationException(
+                    "رصيد التشغيلة غير مغطى بطبقات تكلفة فعلية متطابقة مع الكمية المتاحة. " +
+                    "تم إيقاف العملية لحماية دقة تكلفة المبيعات والأرباح. " +
+                    "يجب تسجيل تكلفة الرصيد الافتتاحي أو تسويته بتكلفة موثقة؛ " +
+                    "لا يُسمح باستخدام متوسط التكلفة أو آخر سعر شراء أو أي تكلفة تقديرية بديلًا.");
             }
         }
 
