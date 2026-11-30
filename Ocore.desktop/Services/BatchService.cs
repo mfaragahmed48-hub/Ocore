@@ -515,31 +515,18 @@ ORDER BY
                             }
                         }
 
-                        double purchaseUnitCost;
-
-                        using (var command = new SQLiteCommand(
-                            @"SELECT PurchasePrice
-                      FROM Batches
-                      WHERE Id = @BatchId AND ProductId = @ProductId;",
-                            connection, transaction))
+                        // لا نسمح بزيادة الرصيد من شاشة التسوية؛ لا يوجد هنا مصدر تكلفة فعلي موثق.
+                        // يجب تسجيل الزيادة من خلال مسار استلام يحدد تكلفة الكمية الجديدة،
+                        // ولا يجوز استخدام متوسط Batches.PurchasePrice لإنشاء طبقة تكلفة تقديرية.
+                        if (quantityDelta > 0.00000001)
                         {
-                            command.Parameters.AddWithValue("@BatchId", batchId);
-                            command.Parameters.AddWithValue("@ProductId", productId);
-
-                            object value = command.ExecuteScalar();
-                            if (value == null || value == DBNull.Value)
-                                throw new InvalidOperationException(
-                                    "تعذر قراءة تكلفة التشغيلة قبل التسوية.");
-
-                            purchaseUnitCost = Convert.ToDouble(value);
+                            throw new InvalidOperationException(
+                                "لا يمكن زيادة رصيد التشغيلة من شاشة التسوية دون تكلفة فعلية موثقة. " +
+                                "سجل الكمية من خلال مسار استلام مخزون يحدد سعر الشراء الحقيقي؛ " +
+                                "لن يتم استخدام متوسط التكلفة أو آخر سعر شراء كتكلفة تقديرية.");
                         }
 
-                        double quantityDelta = Math.Round(
-                            newQuantity - oldQuantity,
-                            8,
-                            MidpointRounding.AwayFromZero);
-
-                        if (Math.Abs(quantityDelta) > 0.00000001)
+                        if (quantityDelta < -0.00000001)
                         {
                             InventoryCostLayerService.ApplyQuantityVariance(
                                 connection,
@@ -547,7 +534,7 @@ ORDER BY
                                 productId,
                                 batchId,
                                 quantityDelta,
-                                purchaseUnitCost,
+                                0d,
                                 false,
                                 null,
                                 null,
