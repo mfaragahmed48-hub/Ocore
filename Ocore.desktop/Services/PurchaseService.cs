@@ -108,12 +108,17 @@ namespace Ocore.desktop.Services
                         SELECT 1
                         FROM Users u
                         INNER JOIN Roles r ON r.RoleCode = u.Role
-                        INNER JOIN RolePermissions rp ON rp.RoleId = r.Id
-                        INNER JOIN Permissions p ON p.Id = rp.PermissionId
+                        INNER JOIN Permissions p
+                            ON p.PermissionCode = 'Purchases.View'
+                        LEFT JOIN RolePermissions rp
+                            ON rp.RoleId = r.Id
+                           AND rp.PermissionId = p.Id
+                        LEFT JOIN UserPermissions up
+                            ON up.UserId = u.Id
+                           AND up.PermissionId = p.Id
                         WHERE u.Id = @UserId
-                          AND u.IsActive = 1
-                          AND p.PermissionCode = 'Purchases.View'
-                          AND rp.IsAllowed = 1
+                        AND u.IsActive = 1
+                        AND COALESCE(up.IsAllowed, rp.IsAllowed, 0) = 1
                     )
 
                     AND (
@@ -245,12 +250,17 @@ namespace Ocore.desktop.Services
                           SELECT 1
                           FROM Users u
                           INNER JOIN Roles r ON r.RoleCode = u.Role
-                          INNER JOIN RolePermissions rp ON rp.RoleId = r.Id
-                          INNER JOIN Permissions p ON p.Id = rp.PermissionId
+                          INNER JOIN Permissions p
+                              ON p.PermissionCode = 'Purchases.View'
+                          LEFT JOIN RolePermissions rp
+                              ON rp.RoleId = r.Id
+                             AND rp.PermissionId = p.Id
+                          LEFT JOIN UserPermissions up
+                              ON up.UserId = u.Id
+                             AND up.PermissionId = p.Id
                           WHERE u.Id = @UserId
-                            AND u.IsActive = 1
-                            AND p.PermissionCode = 'Purchases.View'
-                            AND rp.IsAllowed = 1
+                          AND u.IsActive = 1
+                          AND COALESCE(up.IsAllowed, rp.IsAllowed, 0) = 1
                       );",
                     connection))
                 {
@@ -741,12 +751,17 @@ namespace Ocore.desktop.Services
                             SELECT u.Username
                             FROM Users u
                             INNER JOIN Roles r ON r.RoleCode = u.Role
-                            INNER JOIN RolePermissions rp ON rp.RoleId = r.Id
-                            INNER JOIN Permissions p ON p.Id = rp.PermissionId
+                            INNER JOIN Permissions p
+                                ON p.PermissionCode = 'Purchases.Create'
+                            LEFT JOIN RolePermissions rp
+                                ON rp.RoleId = r.Id
+                               AND rp.PermissionId = p.Id
+                            LEFT JOIN UserPermissions up
+                                ON up.UserId = u.Id
+                               AND up.PermissionId = p.Id
                             WHERE u.Id = @UserId
-                              AND u.IsActive = 1
-                              AND p.PermissionCode = 'Purchases.Create'
-                              AND rp.IsAllowed = 1
+                            AND u.IsActive = 1
+                            AND COALESCE(up.IsAllowed, rp.IsAllowed, 0) = 1
                             LIMIT 1;",
                             connection, transaction))
                         {
