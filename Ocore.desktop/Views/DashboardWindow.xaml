@@ -64,6 +64,12 @@
                                 Foreground="White"
                                 BorderThickness="0"/>
 
+                        <Button x:Name="KpiDashboardButton"
+                                Content="📈   مؤشرات الأداء KPI"
+                                Margin="10,3"
+                                Padding="10"
+                                Visibility="Collapsed"/>
+
                         <Button x:Name="ManagerAccountButton"
                                 Content="👤   بيانات حسابي"
                                 Margin="10,3"
