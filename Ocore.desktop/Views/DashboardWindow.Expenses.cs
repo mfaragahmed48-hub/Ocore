@@ -29,13 +29,12 @@ namespace Ocore.desktop.Views
 
         private void KpiButton_Click(object sender, RoutedEventArgs e)
         {
-            if (!string.Equals(
-                currentRole,
-                "Manager",
-                StringComparison.OrdinalIgnoreCase))
+            if (!new PermissionService().HasPermission(
+                currentUserId,
+                "Kpi.View"))
             {
                 MessageBox.Show(
-                    "مؤشرات الأداء مخصصة لمدير النظام فقط.",
+                    "ليس لديك صلاحية عرض مؤشرات الأداء.",
                     "صلاحيات المستخدم",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
@@ -831,34 +830,12 @@ namespace Ocore.desktop.Views
                 throw new ArgumentException(
                     "نطاق التاريخ غير صحيح.");
 
-            // حماية مستقلة على مستوى الخدمة: المدير فقط.
-            using (var connection = new SQLiteConnection(cs))
+            // حماية مستقلة على مستوى الخدمة باستخدام الصلاحية الفعلية
+            // للمستخدم، بما يشمل تجاوزات السماح والمنع الفردية.
+            if (!new PermissionService().HasPermission(userId, "Kpi.View"))
             {
-                connection.Open();
-
-                using (var command = new SQLiteCommand(@"
-                    SELECT Role, IsActive
-                    FROM Users
-                    WHERE Id = @UserId
-                    LIMIT 1;",
-                    connection))
-                {
-                    command.Parameters.AddWithValue("@UserId", userId);
-
-                    using (var reader = command.ExecuteReader())
-                    {
-                        if (!reader.Read() ||
-                            Convert.ToInt32(reader["IsActive"]) != 1 ||
-                            !string.Equals(
-                                Convert.ToString(reader["Role"]),
-                                "Manager",
-                                StringComparison.OrdinalIgnoreCase))
-                        {
-                            throw new UnauthorizedAccessException(
-                                "مؤشرات الأداء مخصصة لمدير النظام فقط.");
-                        }
-                    }
-                }
+                throw new UnauthorizedAccessException(
+                    "ليس لديك صلاحية عرض مؤشرات الأداء.");
             }
 
             var data = new KpiData();
