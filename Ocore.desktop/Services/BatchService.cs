@@ -58,9 +58,7 @@ namespace Ocore.desktop.Services
             {
                 connection.Open();
 
-                string role = GetActiveUserRole(connection, userId);
-
-                if (!permissionService.HasPermission(role, "Inventory.View"))
+                if (!permissionService.HasPermission(userId, "Inventory.View"))
                     throw new UnauthorizedAccessException(
                         "ليس لديك صلاحية عرض المخزون.");
 
@@ -136,9 +134,7 @@ namespace Ocore.desktop.Services
             {
                 connection.Open();
 
-                string role = GetActiveUserRole(connection, userId);
-
-                if (!permissionService.HasPermission(role, "Sales.Create"))
+                if (!permissionService.HasPermission(userId, "Sales.Create"))
                     throw new UnauthorizedAccessException(
                         "ليس لديك صلاحية البيع.");
 
@@ -274,18 +270,8 @@ ORDER BY
                             username = result.ToString();
                         }
 
-                        string role;
-
-                        using (var command = new SQLiteCommand(
-                            "SELECT Role FROM Users WHERE Id = @UserId;",
-                            connection, transaction))
-                        {
-                            command.Parameters.AddWithValue("@UserId", userId);
-                            role = Convert.ToString(command.ExecuteScalar());
-                        }
-
                         if (!permissionService.HasPermission(
-                            role, "Inventory.Edit"))
+                            userId, "Inventory.Edit"))
                             throw new UnauthorizedAccessException(
                                 "ليس لديك صلاحية تعديل المخزون.");
 
@@ -449,33 +435,27 @@ ORDER BY
                     try
                     {
                         string username;
-                        string role;
 
                         using (var command = new SQLiteCommand(
-                            @"SELECT Username, Role
+                            @"SELECT Username
                       FROM Users
                       WHERE Id = @UserId AND IsActive = 1;",
                             connection, transaction))
                         {
                             command.Parameters.AddWithValue("@UserId", userId);
+                            object result = command.ExecuteScalar();
 
-                            using (var reader = command.ExecuteReader())
-                            {
-                                if (!reader.Read())
-                                    throw new UnauthorizedAccessException(
-                                        "المستخدم غير موجود أو غير نشط.");
+                            if (result == null || result == DBNull.Value)
+                                throw new UnauthorizedAccessException(
+                                    "المستخدم غير موجود أو غير نشط.");
 
-                                username = reader["Username"].ToString();
-                                role = reader["Role"].ToString();
-                            }
+                            username = Convert.ToString(result);
                         }
 
-                        if (!string.Equals(
-                            role,
-                            "Manager",
-                            StringComparison.OrdinalIgnoreCase))
+                        if (!permissionService.HasPermission(
+                            userId, "Inventory.Edit"))
                             throw new UnauthorizedAccessException(
-                                "تسوية أرصدة المخزون متاحة للمدير فقط.");
+                                "ليس لديك صلاحية تسوية أرصدة المخزون.");
 
                         InventoryAuditService.EnsureBatchNotFrozen(
                             connection, transaction, batchId, "تسوية رصيد التشغيلة");
