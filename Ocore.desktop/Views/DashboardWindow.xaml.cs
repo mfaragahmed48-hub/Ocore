@@ -66,7 +66,7 @@ namespace Ocore.desktop.Views
                     : Visibility.Collapsed;
 
             PermissionsManagementButton.Visibility =
-                currentRole == "Manager"
+                permissionService.HasPermission(currentUserId, "Permissions.Manage")
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
@@ -76,47 +76,56 @@ namespace Ocore.desktop.Views
                     : Visibility.Collapsed;
 
             ProductsManagementButton.Visibility =
-                permissionService.HasPermission(currentRole, "Products.View")
+                permissionService.HasPermission(
+                currentUserId, "Products.View")
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
             BarcodePrintingButton.Visibility =
-                permissionService.HasPermission(currentRole, "Products.View")
+                permissionService.HasPermission(
+                currentUserId, "Products.View")
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
             PurchasesButton.Visibility =
-                permissionService.HasPermission(currentRole, "Purchases.View")
+                permissionService.HasPermission(
+                currentUserId, "Purchases.View")
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
             PurchaseInvoicesButton.Visibility =
-                permissionService.HasPermission(currentRole, "Purchases.View")
+                permissionService.HasPermission(
+                currentUserId, "Purchases.View")
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
             PurchaseReturnsButton.Visibility =
-                permissionService.HasPermission(currentRole, "Purchases.Return")
+                permissionService.HasPermission(
+                currentUserId, "Purchases.Return")
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
             SalesInvoicesButton.Visibility =
-                permissionService.HasPermission(currentRole, "Sales.View")
+                permissionService.HasPermission(
+                currentUserId, "Sales.View")
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
             SuppliersManagementButton.Visibility =
-                permissionService.HasPermission(currentRole, "Purchases.View")
+                permissionService.HasPermission(
+                currentUserId, "Purchases.View")
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
             CustomersManagementButton.Visibility =
-                permissionService.HasPermission(currentRole, "Customers.View")
+                permissionService.HasPermission(
+                currentUserId, "Customers.View")
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
             SettingsButton.Visibility =
-                permissionService.HasPermission(currentRole, "Settings.Edit")
+                permissionService.HasPermission(
+                currentUserId, "Settings.Edit")
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
@@ -137,12 +146,14 @@ namespace Ocore.desktop.Views
                     : Visibility.Collapsed;
 
             SalesReturnsButton.Visibility =
-                permissionService.HasPermission(currentRole, "Sales.Return")
+                permissionService.HasPermission(
+                currentUserId, "Sales.Return")
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
             SalesReturnsHistoryButton.Visibility =
-                permissionService.HasPermission(currentRole, "Sales.Return")
+                permissionService.HasPermission(
+                currentUserId, "Sales.Return")
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
@@ -171,7 +182,7 @@ namespace Ocore.desktop.Views
         private void RefreshProductCount()
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Products.View"))
             {
                 ProductCountText.Text = "—";
@@ -675,7 +686,7 @@ namespace Ocore.desktop.Views
         private System.Collections.Generic.List<Product> GetLowStockProducts()
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Products.View"))
             {
                 return new System.Collections.Generic.List<Product>();
@@ -693,7 +704,7 @@ namespace Ocore.desktop.Views
         private void RefreshLowStockSummary()
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Products.View"))
             {
                 LowStockCountText.Text = "—";
@@ -718,7 +729,7 @@ namespace Ocore.desktop.Views
             MouseButtonEventArgs e)
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Products.View"))
             {
                 MessageBox.Show(
@@ -915,13 +926,13 @@ namespace Ocore.desktop.Views
 
         private bool CanManageUsers()
         {
-            return permissionService.CanManageUsers(currentRole);
+            return permissionService.CanManageUsers(currentUserId);
         }
 
         private bool CanViewAuditLogs()
         {
             return permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Audit.View");
         }
 
@@ -1045,7 +1056,9 @@ namespace Ocore.desktop.Views
             object sender,
             RoutedEventArgs e)
         {
-            if (currentRole != "Manager")
+            if (!permissionService.HasPermission(
+                currentUserId,
+                "Permissions.Manage"))
             {
                 MessageBox.Show(
                     "ليس لديك صلاحية إدارة الصلاحيات.");
@@ -1090,7 +1103,7 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Sales.View"))
             {
                 MessageBox.Show(
@@ -1113,7 +1126,7 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Sales.View"))
             {
                 MessageBox.Show(
@@ -1136,7 +1149,7 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Sales.Return"))
             {
                 MessageBox.Show(
@@ -1162,7 +1175,7 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Sales.Return"))
             {
                 MessageBox.Show(
@@ -1238,7 +1251,7 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Products.View"))
             {
                 MessageBox.Show(
@@ -1262,7 +1275,7 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Products.View"))
             {
                 MessageBox.Show(
@@ -1295,7 +1308,7 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Purchases.View"))
             {
                 MessageBox.Show(
@@ -1318,7 +1331,7 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Purchases.View"))
             {
                 MessageBox.Show(
@@ -1342,7 +1355,7 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Purchases.Return"))
             {
                 MessageBox.Show(
@@ -1368,7 +1381,7 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Purchases.View"))
             {
                 MessageBox.Show(
@@ -1392,7 +1405,7 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Customers.View"))
             {
                 MessageBox.Show(
@@ -1426,7 +1439,7 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Settings.Edit"))
             {
                 MessageBox.Show(
@@ -1449,7 +1462,7 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Settings.Edit"))
             {
                 MessageBox.Show(
