@@ -657,6 +657,7 @@ namespace Ocore.desktop.Services
                                 TransactionType,
                                 ReferenceNumber,
                                 PaymentMethod,
+                                ReferenceType,
                                 Amount,
                                 Notes
                             FROM SupplierAccountTransactions
@@ -722,7 +723,10 @@ namespace Ocore.desktop.Services
                                         Id = Convert.ToInt32(reader["Id"]),
                                         TransactionDate = transactionDate,
                                         TransactionType = type,
-                                        Description = GetTransactionDescription(type),
+                                        Description = GetTransactionDescription(
+                                            type,
+                                            amount,
+                                            Convert.ToString(reader["ReferenceType"])),
                                         ReferenceNumber = Convert.ToString(reader["ReferenceNumber"]),
                                         PaymentMethod = Convert.ToString(reader["PaymentMethod"]),
                                         Debit = amount < 0 ? Math.Abs(amount) : 0,
@@ -747,7 +751,10 @@ namespace Ocore.desktop.Services
             return result;
         }
 
-        private static string GetTransactionDescription(string transactionType)
+        private static string GetTransactionDescription(
+            string transactionType,
+            double amount,
+            string referenceType)
         {
             switch (transactionType)
             {
@@ -756,7 +763,17 @@ namespace Ocore.desktop.Services
                 case "PurchaseInvoice":
                     return "فاتورة شراء";
                 case "Payment":
-                    return "دفعة للمورد";
+                    if (string.Equals(
+                        referenceType,
+                        "PurchaseReturnRefund",
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        return "استرداد نقدي من المورد";
+                    }
+
+                    return amount > 0
+                        ? "استرداد من المورد"
+                        : "دفعة للمورد";
                 case "PurchaseReturn":
                     return "مرتجع مشتريات";
                 case "Adjustment":
