@@ -54,7 +54,7 @@ namespace Ocore.desktop.Views
 
             ReturnTotalText.Text = "0.00";
             RefundAmountTextBox.Text = "0";
-            RefundPaymentMethodComboBox.SelectedIndex = -1;
+            RefundPaymentMethodComboBox.SelectedIndex = 0;
 
             ReturnFullInvoiceButton.IsEnabled = false;
 
