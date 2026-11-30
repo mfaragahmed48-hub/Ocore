@@ -303,8 +303,10 @@ namespace Ocore.desktop.Services
             }
         }
 
-        public List<User> GetAllUsers()
+        public List<User> GetAllUsers(int currentUserId)
         {
+            EnsurePermission(currentUserId, "Users.View");
+
             var users = new List<User>();
 
             using (var connection =
