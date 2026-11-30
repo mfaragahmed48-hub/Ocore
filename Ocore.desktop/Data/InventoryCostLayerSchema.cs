@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS InventoryCostLayerMovements
     MovementType TEXT NOT NULL
         CHECK (MovementType IN
             ('Receipt','Sale','SaleReturn','AdjustmentIncrease',
-             'AdjustmentDecrease','CountVariance','Opening','ManualAddReceipt')),
+             'AdjustmentDecrease','CountVariance','Opening','ManualAddReceipt','PurchaseReturn')),
     QuantityChange REAL NOT NULL CHECK (QuantityChange <> 0),
     UnitCost REAL NOT NULL CHECK (UnitCost >= 0),
     ReferenceTable TEXT NOT NULL DEFAULT '',
@@ -150,9 +150,14 @@ ON InventoryCostLayerMovements(ProductId, CreatedAt, Id);");
 
             bool rebuildMovements =
                 !string.IsNullOrWhiteSpace(movementsDefinition) &&
-                movementsDefinition.IndexOf(
-                    "'ManualAddReceipt'",
-                    StringComparison.OrdinalIgnoreCase) < 0;
+                (
+                    movementsDefinition.IndexOf(
+                        "'ManualAddReceipt'",
+                        StringComparison.OrdinalIgnoreCase) < 0 ||
+                    movementsDefinition.IndexOf(
+                        "'PurchaseReturn'",
+                        StringComparison.OrdinalIgnoreCase) < 0
+                );
 
             if (!rebuildCostLayers && !rebuildMovements)
                 return;
@@ -223,7 +228,7 @@ CREATE TABLE InventoryCostLayerMovements_Migration
     MovementType TEXT NOT NULL
         CHECK (MovementType IN
             ('Receipt','Sale','SaleReturn','AdjustmentIncrease',
-             'AdjustmentDecrease','CountVariance','Opening','ManualAddReceipt')),
+             'AdjustmentDecrease','CountVariance','Opening','ManualAddReceipt','PurchaseReturn')),
     QuantityChange REAL NOT NULL CHECK (QuantityChange <> 0),
     UnitCost REAL NOT NULL CHECK (UnitCost >= 0),
     ReferenceTable TEXT NOT NULL DEFAULT '',
