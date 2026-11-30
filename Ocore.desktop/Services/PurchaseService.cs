@@ -1042,6 +1042,9 @@ namespace Ocore.desktop.Services
                                         SET
                                             PurchasePrice =
                                                 CASE
+                                                    -- لا نعيد تقييم متوسط التكلفة بكمية لم تدخل الرصيد أثناء الجرد.
+                                                    WHEN @DeferQuantity = 1
+                                                    THEN COALESCE(PurchasePrice, 0)
                                                     WHEN COALESCE(Quantity, 0) + @IncomingQuantity > 0
                                                     THEN
                                                         (
