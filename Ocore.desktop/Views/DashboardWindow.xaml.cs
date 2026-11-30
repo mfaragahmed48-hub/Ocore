@@ -1045,7 +1045,9 @@ namespace Ocore.desktop.Views
             object sender,
             RoutedEventArgs e)
         {
-            if (currentRole != "Manager")
+            if (!permissionService.HasPermission(
+                currentUserId,
+                "Permissions.Manage"))
             {
                 MessageBox.Show(
                     "ليس لديك صلاحية إدارة الصلاحيات.");
@@ -1053,7 +1055,7 @@ namespace Ocore.desktop.Views
                 return;
             }
 
-            var window = new PermissionsManagementWindow();
+            var window = new PermissionsManagementWindow(currentUserId);
 
             OpenIndependentWindow(window);
         }
