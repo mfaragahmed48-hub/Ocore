@@ -435,10 +435,29 @@ namespace Ocore.desktop.Views
             buttons.Children.Add(save); buttons.Children.Add(cancel); Grid.SetColumn(buttons, 3); fields.Children.Add(buttons);
         }
 
+        private double CalculateRefundTotal()
+        {
+            double total = 0;
+            foreach (PurchaseReturnLineRow row in rows)
+            {
+                double paidQuantity = Math.Round(
+                    Math.Max(0, row.PaidQuantity),
+                    8,
+                    MidpointRounding.AwayFromZero);
+                double lineRefund = Math.Round(
+                    paidQuantity * row.Source.ReturnUnitPrice,
+                    2,
+                    MidpointRounding.AwayFromZero);
+                total = Math.Round(total + lineRefund, 2, MidpointRounding.AwayFromZero);
+            }
+
+            return total;
+        }
+
         private void UpdateTotals()
         {
             if (totalText == null) return;
-            double total = Math.Round(rows.Sum(x => x.PaidQuantity * x.Source.ReturnUnitPrice), 2, MidpointRounding.AwayFromZero);
+            double total = CalculateRefundTotal();
             totalText.Text = total.ToString("N2");
             quantityText.Text = "إجمالي الكمية المحددة: " + rows.Sum(x => x.PaidQuantity + x.FreeQuantity).ToString("N4") + " P | المجاني لا يدخل في قيمة الاسترداد.";
         }
@@ -478,7 +497,7 @@ namespace Ocore.desktop.Views
                 double paidAmount;
                 if (!ParseAmount(amountBox.Text, out paidAmount) || double.IsNaN(paidAmount) || double.IsInfinity(paidAmount) || paidAmount < 0)
                     throw new InvalidOperationException("المبلغ المسترد من المورد غير صحيح.");
-                double totalRefund = Math.Round(rows.Sum(x => x.PaidQuantity * x.Source.ReturnUnitPrice), 2, MidpointRounding.AwayFromZero);
+                double totalRefund = CalculateRefundTotal();
                 if (paidAmount - totalRefund > Epsilon)
                     throw new InvalidOperationException("المبلغ المسترد لا يمكن أن يتجاوز قيمة المرتجع المدفوع: " + totalRefund.ToString("N2"));
                 var method = methodBox.SelectedItem as PaymentOption;
