@@ -1458,6 +1458,17 @@ WHERE Id=@I AND SessionId=@S;", connection, transaction))
 
             const double epsilon = 0.00000001;
 
+            // A positive stock-count variance has no independently verified acquisition cost.
+            // Never value it from PurchasePriceSnapshot or a statistical weighted average.
+            // Record the additional quantity through the documented manual-receipt workflow.
+            if (difference > epsilon)
+            {
+                throw new InvalidOperationException(
+                    "لا يمكن اعتماد زيادة الجرد مباشرة؛ لأن تكلفة الكمية الزائدة غير موثقة كمصدر شراء فعلي. " +
+                    "سجّل الكمية أولاً من مسار إضافة مخزون/استلام يدوي مع إدخال تكلفة فعلية موثقة، " +
+                    "ثم أعد الجرد. لم يتم تغيير المخزون أو طبقات التكلفة.");
+            }
+
             var layers = new List<CostLayer>();
 
             using (var command = new SQLiteCommand(@"
