@@ -34,33 +34,7 @@ namespace Ocore.desktop.Services
                 throw new UnauthorizedAccessException(
                     "هوية المستخدم غير صحيحة.");
 
-            string role;
-
-            using (var connection = new SQLiteConnection(connectionString))
-            {
-                connection.Open();
-
-                using (var command = new SQLiteCommand(
-                    @"SELECT Role
-                      FROM Users
-                      WHERE Id = @Id
-                      AND IsActive = 1
-                      LIMIT 1;",
-                    connection))
-                {
-                    command.Parameters.AddWithValue("@Id", userId);
-
-                    object result = command.ExecuteScalar();
-
-                    if (result == null || result == DBNull.Value)
-                        throw new UnauthorizedAccessException(
-                            "المستخدم غير موجود أو حسابه موقوف.");
-
-                    role = result.ToString();
-                }
-            }
-
-            if (!permissionService.HasPermission(role, permission))
+            if (!permissionService.HasPermission(userId, permission))
                 throw new UnauthorizedAccessException(
                     "ليس لديك صلاحية تنفيذ هذه العملية.");
         }
