@@ -1,0 +1,237 @@
+﻿<Window x:Class="Ocore.desktop.Views.PurchaseReturnsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="O CORE - مرتجعات الشراء"
+        Height="680"
+        Width="1120"
+        MinHeight="540"
+        MinWidth="880"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResize"
+        FlowDirection="RightToLeft"
+        Background="#F3F6F8">
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- عنوان الشاشة -->
+        <Border Grid.Row="0"
+                Background="White"
+                CornerRadius="10"
+                Padding="18"
+                Margin="0,0,0,12">
+            <DockPanel>
+                <StackPanel>
+                    <TextBlock Text="مرتجعات الشراء"
+                               FontSize="23"
+                               FontWeight="Bold"
+                               Foreground="#183F36"/>
+                    <TextBlock Text="ابحث عن فاتورة شراء مكتملة لعرض الكميات المتاحة للمرتجع."
+                               FontSize="13"
+                               Foreground="#64736F"
+                               Margin="0,5,0,0"/>
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Left"
+                           Text="O CORE"
+                           FontSize="13"
+                           FontWeight="Bold"
+                           Foreground="#16865D"
+                           VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+
+        <!-- البحث والتصفية -->
+        <Border Grid.Row="1"
+                Background="White"
+                CornerRadius="10"
+                Padding="15"
+                Margin="0,0,0,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Margin="5">
+                    <TextBlock Text="رقم الفاتورة أو اسم المورد"
+                               FontWeight="SemiBold"
+                               Foreground="#64736F"
+                               Margin="0,0,0,7"/>
+                    <TextBox x:Name="SearchTextBox"
+                             Height="40"
+                             FontSize="14"
+                             Padding="10"
+                             VerticalContentAlignment="Center"
+                             ToolTip="ابحث برقم الفاتورة أو اسم المورد"
+                             TextChanged="SearchTextBox_TextChanged"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Margin="5">
+                    <TextBlock Text="من تاريخ الفاتورة"
+                               FontWeight="SemiBold"
+                               Foreground="#64736F"
+                               Margin="0,0,0,7"/>
+                    <DatePicker x:Name="FromDatePicker"
+                                Height="40"
+                                SelectedDateChanged="DatePicker_SelectedDateChanged"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Margin="5">
+                    <TextBlock Text="إلى تاريخ الفاتورة"
+                               FontWeight="SemiBold"
+                               Foreground="#64736F"
+                               Margin="0,0,0,7"/>
+                    <DatePicker x:Name="ToDatePicker"
+                                Height="40"
+                                SelectedDateChanged="DatePicker_SelectedDateChanged"/>
+                </StackPanel>
+
+                <Button Grid.Column="3"
+                        Content="بحث"
+                        Width="90"
+                        Height="40"
+                        Margin="6,25,6,0"
+                        Click="SearchButton_Click"
+                        Background="#246B58"
+                        Foreground="White"
+                        BorderThickness="0"
+                        FontWeight="Bold"/>
+
+                <Button Grid.Column="4"
+                        Content="إعادة ضبط"
+                        Width="95"
+                        Height="40"
+                        Margin="6,25,0,0"
+                        Click="ResetButton_Click"
+                        Background="#64736F"
+                        Foreground="White"
+                        BorderThickness="0"/>
+            </Grid>
+        </Border>
+
+        <!-- الفواتير القابلة للمرتجع -->
+        <Border Grid.Row="2"
+                Background="White"
+                CornerRadius="10"
+                Padding="15"
+                Margin="0,0,0,12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0"
+                           Text="فواتير الشراء المتاحة للمرتجع"
+                           FontSize="17"
+                           FontWeight="Bold"
+                           Foreground="#183F36"
+                           Margin="0,0,0,12"/>
+
+                <DataGrid x:Name="InvoicesDataGrid"
+                          Grid.Row="1"
+                          AutoGenerateColumns="False"
+                          IsReadOnly="True"
+                          CanUserAddRows="False"
+                          CanUserDeleteRows="False"
+                          SelectionMode="Single"
+                          SelectionUnit="FullRow"
+                          HeadersVisibility="Column"
+                          GridLinesVisibility="Horizontal"
+                          RowHeight="42"
+                          FontSize="13"
+                          Background="White"
+                          BorderBrush="#E2E8F0"
+                          AlternatingRowBackground="#F3F7F5"
+                          CanUserSortColumns="True"
+                          MouseDoubleClick="InvoicesDataGrid_MouseDoubleClick">
+
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="رقم الفاتورة"
+                                            Binding="{Binding InvoiceNumber}"
+                                            Width="1.3*"/>
+                        <DataGridTextColumn Header="المورد"
+                                            Binding="{Binding SupplierName}"
+                                            Width="2*"/>
+                        <DataGridTextColumn Header="تاريخ الفاتورة"
+                                            Binding="{Binding InvoiceDate, StringFormat=dd/MM/yyyy}"
+                                            Width="1.2*"/>
+                        <DataGridTextColumn Header="إجمالي الفاتورة"
+                                            Binding="{Binding Total, StringFormat=N2}"
+                                            Width="1.2*"/>
+                        <DataGridTextColumn Header="الحالة"
+                                            Binding="{Binding Status}"
+                                            Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <TextBlock x:Name="ItemsStatusText"
+                           Grid.Row="2"
+                           Text="يتم عرض الفواتير المكتملة التي ما زالت تحتوي على كميات قابلة للمرتجع."
+                           Foreground="#64736F"
+                           Margin="0,12,0,0"
+                           FontSize="12"
+                           TextWrapping="Wrap"/>
+            </Grid>
+        </Border>
+
+        <!-- ملخص وأزرار الشاشة -->
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <TextBlock x:Name="InvoicesCountText"
+                       Grid.Column="0"
+                       Text="عدد الفواتير: 0"
+                       FontWeight="Bold"
+                       Foreground="#183F36"
+                       VerticalAlignment="Center"/>
+
+            <Button Grid.Column="1"
+                    Content="تحديث"
+                    Width="100"
+                    Height="40"
+                    Margin="5,0"
+                    Click="RefreshButton_Click"
+                    Background="#64736F"
+                    Foreground="White"
+                    BorderThickness="0"
+                    FontWeight="Bold"/>
+
+            <Button Grid.Column="2"
+                    Content="فتح تفاصيل المرتجع"
+                    Width="175"
+                    Height="40"
+                    Margin="5,0"
+                    Click="ViewInvoiceButton_Click"
+                    Background="#16865D"
+                    Foreground="White"
+                    BorderThickness="0"
+                    FontWeight="Bold"/>
+
+            <Button Grid.Column="3"
+                    Content="إغلاق"
+                    Width="90"
+                    Height="40"
+                    Margin="5,0,0,0"
+                    Click="CloseButton_Click"
+                    Background="#E5EAE7"
+                    Foreground="#183F36"
+                    BorderThickness="0"
+                    FontWeight="Bold"/>
+        </Grid>
+    </Grid>
+</Window>

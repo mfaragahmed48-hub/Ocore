@@ -215,6 +215,9 @@
       <DependentUpon>PrinterTypeSettingsWindow.xaml</DependentUpon>
     </Compile>
     <Compile Include="Views\ProductsManagementWindow.Excel.cs" />
+    <Compile Include="Views\PurchaseReturnsWindow.xaml.cs">
+      <DependentUpon>PurchaseReturnsWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\ShiftHistoryWindow.xaml.cs">
       <DependentUpon>ShiftHistoryWindow.xaml</DependentUpon>
     </Compile>
@@ -380,6 +383,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\PrinterTypeSettingsWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\PurchaseReturnsWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
