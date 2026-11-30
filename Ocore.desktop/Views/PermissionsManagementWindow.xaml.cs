@@ -106,8 +106,8 @@ namespace Ocore.desktop.Views
                 : "صلاحيات الدور المحدد";
 
             PermissionsHintText.Text = userMode
-                ? "الأخضر يعني مسموح، والأحمر يعني ممنوع. القيمة المعروضة تبدأ من صلاحيات دور المستخدم."
-                : "الأخضر يعني مسموح، والأحمر يعني ممنوع.";
+                ? "كل صلاحية لها حالتان فقط: أخضر مسموح أو أحمر ممنوع. إذا لم تغيّر صلاحية المستخدم، تظل صلاحية دوره هي المعتمدة تلقائيًا."
+                : "كل صلاحية لها حالتان فقط: أخضر مسموح أو أحمر ممنوع.";
 
             SavePermissionsButton.IsEnabled =
                 !userMode || GetSelectedUser() != null;
@@ -198,15 +198,18 @@ namespace Ocore.desktop.Views
                     {
                         Content = permission.PermissionName,
                         Tag = permission.PermissionCode,
+                        IsThreeState = false,
                         IsChecked = isAllowed,
                         IsEnabled = !protectedManagerPermission,
-                        FontSize = 14,
-                        Margin = new Thickness(5, 7, 5, 7),
-                        Padding = new Thickness(5),
-                        Foreground = Brushes.White,
+                        Style = (Style)FindResource("PermissionCheckBoxStyle"),
+                        Margin = new Thickness(5, 5, 5, 5),
+                        Padding = new Thickness(0),
                         Background = isAllowed
                             ? new SolidColorBrush(Color.FromRgb(22, 134, 83))
-                            : new SolidColorBrush(Color.FromRgb(200, 75, 75))
+                            : new SolidColorBrush(Color.FromRgb(200, 75, 75)),
+                        ToolTip = isAllowed
+                            ? "مسموح - اضغط للتغيير إلى ممنوع"
+                            : "ممنوع - اضغط للتغيير إلى مسموح"
                     };
 
                     checkBox.Checked += PermissionCheckBox_StateChanged;
@@ -244,6 +247,10 @@ namespace Ocore.desktop.Views
             checkBox.Background = allowed
                 ? new SolidColorBrush(Color.FromRgb(22, 134, 83))
                 : new SolidColorBrush(Color.FromRgb(200, 75, 75));
+
+            checkBox.ToolTip = allowed
+                ? "مسموح - اضغط للتغيير إلى ممنوع"
+                : "ممنوع - اضغط للتغيير إلى مسموح";
         }
 
         private void ClearPermissions()
