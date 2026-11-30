@@ -515,6 +515,11 @@ ORDER BY
                             }
                         }
 
+                        double quantityDelta = Math.Round(
+                            newQuantity - oldQuantity,
+                            8,
+                            MidpointRounding.AwayFromZero);
+
                         // لا نسمح بزيادة الرصيد من شاشة التسوية؛ لا يوجد هنا مصدر تكلفة فعلي موثق.
                         // يجب تسجيل الزيادة من خلال مسار استلام يحدد تكلفة الكمية الجديدة،
                         // ولا يجوز استخدام متوسط Batches.PurchasePrice لإنشاء طبقة تكلفة تقديرية.
