@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Data.SQLite;
 using System.Globalization;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -77,7 +78,7 @@ namespace Ocore.desktop.Views
         private readonly KpiDashboardService service = new KpiDashboardService();
         private ComboBox period;
         private DatePicker fromPicker, toPicker;
-        private StackPanel customPanel, cards, daily, comparisonChart, topProducts, alerts;
+        private StackPanel customPanel, cards, daily, comparisonChart, topProducts, alerts, lowStock, expiry;
         private TextBlock comparison, warning;
 
         public KpiDashboardWindow(int userId)
@@ -190,6 +191,28 @@ namespace Ocore.desktop.Views
             topProducts = new StackPanel(); body.Children.Add(topProducts);
             body.Children.Add(new TextBlock
             {
+                Text = "الأصناف منخفضة المخزون",
+                FontSize = 17,
+                FontWeight = FontWeights.Bold,
+                Foreground = B("#183F36"),
+                Margin = new Thickness(0, 18, 0, 8)
+            });
+            lowStock = new StackPanel();
+            body.Children.Add(lowStock);
+
+            body.Children.Add(new TextBlock
+            {
+                Text = "الأدوية القريبة من انتهاء الصلاحية",
+                FontSize = 17,
+                FontWeight = FontWeights.Bold,
+                Foreground = B("#183F36"),
+                Margin = new Thickness(0, 18, 0, 8)
+            });
+            expiry = new StackPanel();
+            body.Children.Add(expiry);
+
+            body.Children.Add(new TextBlock
+            {
                 Text = "التنبيهات الذكية",
                 FontSize = 17,
                 FontWeight = FontWeights.Bold,
@@ -269,6 +292,7 @@ namespace Ocore.desktop.Views
                 DrawDaily(d);
                 DrawComparison(d);
                 DrawTopProducts(from, to);
+                DrawOperationalAlerts(d);
                 DrawAlerts(d, prev);
             }
             catch (Exception ex)
@@ -509,6 +533,114 @@ namespace Ocore.desktop.Views
             Grid.SetColumn(amount, 2);
             row.Children.Add(amount);
             comparisonChart.Children.Add(row);
+        }
+
+        private void DrawOperationalAlerts(KpiData data)
+        {
+            lowStock.Children.Clear();
+            expiry.Children.Clear();
+
+            AddOperationalSectionEmptyState(
+                lowStock,
+                data.LowStockItems.Count == 0
+                    ? "لا توجد أصناف أقل من الحد الأدنى المحدد للمخزون."
+                    : "عدد الأصناف منخفضة المخزون: " +
+                        data.LowStockItems.Count.ToString("N0"));
+
+            int lowCount = 0;
+            foreach (var item in data.LowStockItems)
+            {
+                if (lowCount++ >= 10) break;
+
+                AddOperationalItem(
+                    lowStock,
+                    item.ProductName,
+                    "الرصيد المتاح: " + item.AvailableQuantity.ToString("N2") +
+                    " " + item.UnitName +
+                    "  |  الحد الأدنى: " + item.MinimumQuantity.ToString("N2") +
+                    " " + item.UnitName,
+                    "#B7791F");
+            }
+
+            AddOperationalSectionEmptyState(
+                expiry,
+                data.ExpiryItems.Count == 0
+                    ? "لا توجد تشغيلات منتهية أو ستنتهي خلال 90 يومًا."
+                    : "عدد التشغيلات المنتهية أو القريبة من الانتهاء: " +
+                        data.ExpiryItems.Count.ToString("N0"));
+
+            int expiryCount = 0;
+            foreach (var item in data.ExpiryItems)
+            {
+                if (expiryCount++ >= 15) break;
+
+                string status = item.DaysRemaining < 0
+                    ? "منتهي منذ " + Math.Abs(item.DaysRemaining) + " يوم"
+                    : item.DaysRemaining == 0
+                        ? "ينتهي اليوم"
+                        : "متبقي " + item.DaysRemaining + " يوم";
+
+                AddOperationalItem(
+                    expiry,
+                    item.ProductName,
+                    "الصلاحية: " + item.ExpiryDate.ToString(
+                        "yyyy-MM-dd", CultureInfo.InvariantCulture) +
+                    "  |  " + status +
+                    "  |  الكمية: " + item.Quantity.ToString("N2") +
+                    (string.IsNullOrWhiteSpace(item.BatchNumber)
+                        ? string.Empty
+                        : "  |  التشغيلة: " + item.BatchNumber),
+                    item.DaysRemaining < 0 ? "#A83232" : "#B7791F");
+            }
+        }
+
+        private void AddOperationalSectionEmptyState(
+            StackPanel panel,
+            string message)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = message,
+                Foreground = B("#64736F"),
+                Background = Brushes.White,
+                Padding = new Thickness(10),
+                Margin = new Thickness(2, 2, 2, 6),
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+
+        private void AddOperationalItem(
+            StackPanel panel,
+            string title,
+            string detail,
+            string color)
+        {
+            var content = new StackPanel();
+            content.Children.Add(new TextBlock
+            {
+                Text = title,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = B("#183F36"),
+                TextWrapping = TextWrapping.Wrap
+            });
+            content.Children.Add(new TextBlock
+            {
+                Text = detail,
+                Foreground = B("#64736F"),
+                Margin = new Thickness(0, 4, 0, 0),
+                TextWrapping = TextWrapping.Wrap
+            });
+
+            panel.Children.Add(new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = B("#E1EAE5"),
+                BorderThickness = new Thickness(1, 1, 4, 1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10),
+                Margin = new Thickness(2, 2, 2, 5),
+                Child = content
+            });
         }
 
         private void DrawAlerts(KpiData current, KpiData previous)
@@ -819,6 +951,125 @@ namespace Ocore.desktop.Views
                     data.StockValueComplete =
                         Convert.ToInt32(command.ExecuteScalar()) == 0;
                 }
+
+                // الأصناف التي لها حد أدنى محدد ورصيد صالح للبيع أقل منه.
+                using (var command = new SQLiteCommand(@"
+                    SELECT
+                        stock.ProductName,
+                        stock.UnitName,
+                        stock.MinimumStockLevel,
+                        stock.AvailableQuantity
+                    FROM (
+                        SELECT
+                            p.Name AS ProductName,
+                            COALESCE(p.UnitName, '') AS UnitName,
+                            p.MinimumStockLevel,
+                            COALESCE((
+                                SELECT SUM(b.Quantity)
+                                FROM Batches b
+                                WHERE b.ProductId = p.Id
+                                  AND b.Quantity > 0
+                                  AND (
+                                      COALESCE(TRIM(b.ExpiryDate), '') = ''
+                                      OR date(b.ExpiryDate) >= date(@Today)
+                                  )
+                            ), 0) AS AvailableQuantity
+                        FROM Products p
+                        WHERE p.IsArchived = 0
+                          AND p.MinimumStockLevel > 0
+                    ) stock
+                    WHERE stock.AvailableQuantity < stock.MinimumStockLevel
+                    ORDER BY
+                        (stock.MinimumStockLevel - stock.AvailableQuantity) DESC,
+                        stock.ProductName COLLATE NOCASE ASC;",
+                    connection))
+                {
+                    command.Parameters.AddWithValue(
+                        "@Today",
+                        DateTime.Today.ToString(
+                            "yyyy-MM-dd",
+                            CultureInfo.InvariantCulture));
+
+                    using (var reader = command.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            data.LowStockItems.Add(new KpiLowStockItem
+                            {
+                                ProductName = Convert.ToString(reader["Name"]),
+                                UnitName = Convert.ToString(reader["UnitName"]),
+                                MinimumQuantity = Convert.ToDouble(
+                                    reader["MinimumStockLevel"]),
+                                AvailableQuantity = Convert.ToDouble(
+                                    reader["AvailableQuantity"])
+                            });
+                        }
+                    }
+                }
+
+                // التشغيلات المنتهية أو التي ستنتهي خلال 90 يومًا.
+                using (var command = new SQLiteCommand(@"
+                    SELECT
+                        p.Name AS ProductName,
+                        COALESCE(b.BatchNumber, '') AS BatchNumber,
+                        b.ExpiryDate,
+                        b.Quantity,
+                        CAST(
+                            julianday(date(b.ExpiryDate)) -
+                            julianday(date(@Today))
+                            AS INTEGER
+                        ) AS DaysRemaining
+                    FROM Batches b
+                    INNER JOIN Products p ON p.Id = b.ProductId
+                    WHERE p.IsArchived = 0
+                      AND b.Quantity > 0
+                      AND TRIM(COALESCE(b.ExpiryDate, '')) <> ''
+                      AND date(b.ExpiryDate) IS NOT NULL
+                      AND date(b.ExpiryDate) <= date(@LastAlertDate)
+                    ORDER BY
+                        date(b.ExpiryDate) ASC,
+                        p.Name COLLATE NOCASE ASC,
+                        b.Id ASC;",
+                    connection))
+                {
+                    command.Parameters.AddWithValue(
+                        "@Today",
+                        DateTime.Today.ToString(
+                            "yyyy-MM-dd",
+                            CultureInfo.InvariantCulture));
+                    command.Parameters.AddWithValue(
+                        "@LastAlertDate",
+                        DateTime.Today.AddDays(90).ToString(
+                            "yyyy-MM-dd",
+                            CultureInfo.InvariantCulture));
+
+                    using (var reader = command.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            DateTime expiryDate;
+                            if (!DateTime.TryParseExact(
+                                Convert.ToString(reader["ExpiryDate"]).Trim(),
+                                "yyyy-MM-dd",
+                                CultureInfo.InvariantCulture,
+                                DateTimeStyles.None,
+                                out expiryDate))
+                            {
+                                continue;
+                            }
+
+                            data.ExpiryItems.Add(new KpiExpiryItem
+                            {
+                                ProductName = Convert.ToString(reader["ProductName"]),
+                                BatchNumber = Convert.ToString(reader["BatchNumber"]),
+                                ExpiryDate = expiryDate,
+                                Quantity = Convert.ToDouble(reader["Quantity"]),
+                                DaysRemaining = Convert.ToInt32(
+                                    reader["DaysRemaining"])
+                            });
+                        }
+                    }
+                }
             }
 
             return data;
@@ -834,6 +1085,12 @@ namespace Ocore.desktop.Views
         public bool CostComplete;
         public bool StockValueComplete;
 
+        public List<KpiLowStockItem> LowStockItems =
+            new List<KpiLowStockItem>();
+
+        public List<KpiExpiryItem> ExpiryItems =
+            new List<KpiExpiryItem>();
+
         public bool Complete
         {
             get { return CostComplete; }
@@ -843,4 +1100,21 @@ namespace Ocore.desktop.Views
             new System.Collections.Generic.List<KpiDay>();
     }
     internal sealed class KpiDay { public string Date; public double Amount; }
+
+    internal sealed class KpiLowStockItem
+    {
+        public string ProductName;
+        public string UnitName;
+        public double MinimumQuantity;
+        public double AvailableQuantity;
+    }
+
+    internal sealed class KpiExpiryItem
+    {
+        public string ProductName;
+        public string BatchNumber;
+        public DateTime ExpiryDate;
+        public double Quantity;
+        public int DaysRemaining;
+    }
 }
