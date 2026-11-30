@@ -396,6 +396,20 @@ CREATE TABLE IF NOT EXISTS RolePermissions (
     FOREIGN KEY (PermissionId) REFERENCES Permissions(Id)
 );
 
+-- لا يوجد سجل للمستخدم = استخدام صلاحيات الدور.
+-- وجود سجل IsAllowed=1 يسمح، وIsAllowed=0 يمنع الصلاحية لهذا المستخدم.
+CREATE TABLE IF NOT EXISTS UserPermissions (
+    UserId INTEGER NOT NULL,
+    PermissionId INTEGER NOT NULL,
+    IsAllowed INTEGER NOT NULL CHECK (IsAllowed IN (0, 1)),
+    PRIMARY KEY (UserId, PermissionId),
+    FOREIGN KEY (UserId) REFERENCES Users(Id) ON DELETE CASCADE,
+    FOREIGN KEY (PermissionId) REFERENCES Permissions(Id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS IX_UserPermissions_PermissionId
+ON UserPermissions(PermissionId);
+
 CREATE TABLE IF NOT EXISTS AuditLogs (
     Id INTEGER PRIMARY KEY AUTOINCREMENT,
     UserId INTEGER,
