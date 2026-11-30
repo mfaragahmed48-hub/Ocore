@@ -38,12 +38,12 @@ namespace Ocore.desktop.Views
 
         private bool CanManageUsers()
         {
-            return permissionService.CanManageUsers(currentRole);
+            return permissionService.CanManageUsers(currentUserId);
         }
 
         private void LoadUsers()
         {
-            var users = userService.GetAllUsers();
+            var users = userService.GetAllUsers(currentUserId);
 
             foreach (var user in users)
             {
