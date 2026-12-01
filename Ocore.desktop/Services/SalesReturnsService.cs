@@ -399,26 +399,59 @@ namespace Ocore.desktop.Services
                 ValidateReturnPermission(connection, null, userId);
 
                 using (var command = new SQLiteCommand(@"
-            SELECT COALESCE(
-                SUM(
-                    CASE
-                        WHEN LOWER(COALESCE(sri.TaxStatus, 'Legacy')) = 'calculated'
-                        THEN
-                            COALESCE(sri.TaxableAmount, 0)
-                            + COALESCE(sri.VatAmount, 0)
-                            + COALESCE(sri.ScheduleTaxAmount, 0)
-                        ELSE
-                            COALESCE(sri.Total, 0)
-                            - COALESCE(sri.DiscountAmount, 0)
-                    END
-                ),
-                0
-            )
-            FROM SalesReturnItems sri
-            INNER JOIN SalesReturns sr
-                ON sr.Id = sri.ReturnId
-            WHERE sr.InvoiceId = @InvoiceId
-              AND sr.Status = 'Completed';",
+            SELECT
+                COALESCE(
+                    (
+                        SELECT SUM(
+                            CASE
+                                WHEN LOWER(COALESCE(sri.TaxStatus, 'Legacy')) = 'calculated'
+                                THEN
+                                    COALESCE(sri.TaxableAmount, 0)
+                                    + COALESCE(sri.VatAmount, 0)
+                                    + COALESCE(sri.ScheduleTaxAmount, 0)
+                                ELSE
+                                    COALESCE(sri.Total, 0)
+                                    - COALESCE(sri.DiscountAmount, 0)
+                            END
+                        )
+                        FROM SalesReturnItems sri
+                        INNER JOIN SalesReturns sr
+                            ON sr.Id = sri.ReturnId
+                        WHERE sr.InvoiceId = @InvoiceId
+                          AND sr.Status = 'Completed'
+                    ),
+                    0
+                )
+                +
+                COALESCE(
+                    (
+                        SELECT SUM(
+                            CASE
+                                WHEN sr.Total > COALESCE(
+                                    (
+                                        SELECT SUM(sri2.Total)
+                                        FROM SalesReturnItems sri2
+                                        WHERE sri2.ReturnId = sr.Id
+                                    ),
+                                    0
+                                )
+                                THEN sr.Total - COALESCE(
+                                    (
+                                        SELECT SUM(sri2.Total)
+                                        FROM SalesReturnItems sri2
+                                        WHERE sri2.ReturnId = sr.Id
+                                    ),
+                                    0
+                                )
+                                ELSE 0
+                            END
+                        )
+                        FROM SalesReturns sr
+                        WHERE sr.InvoiceId = @InvoiceId
+                          AND sr.Status = 'Completed'
+                    ),
+                    0
+                );",
                     connection))
                 {
                     command.Parameters.AddWithValue(
@@ -1300,6 +1333,18 @@ namespace Ocore.desktop.Services
                                 hasLegacyTax = true;
                         }
 
+                        double returnedDeliveryFee =
+                            GetDeliveryFeeIfInvoiceFullyReturned(
+                                connection,
+                                transaction,
+                                invoiceId,
+                                preparedItems);
+
+                        if (returnedDeliveryFee > Epsilon)
+                        {
+                            returnTotal += returnedDeliveryFee;
+                        }
+
                         returnTotal = Math.Round(
                             returnTotal,
                             2,
@@ -1355,6 +1400,12 @@ namespace Ocore.desktop.Services
                                     Convert.ToDecimal(prepared.Total) -
                                     prepared.DiscountAmount;
                             }
+                        }
+
+                        if (returnedDeliveryFee > Epsilon)
+                        {
+                            returnAccountingTotal +=
+                                Convert.ToDecimal(returnedDeliveryFee);
                         }
 
                         returnAccountingTotal = Math.Round(
@@ -1844,6 +1895,125 @@ namespace Ocore.desktop.Services
             }
         }
 
+        // تُرد رسوم التوصيل مرة واحدة فقط عند اكتمال إرجاع كل أصناف الفاتورة.
+        // يتم احتساب الكميات المرتجعة سابقاً مع الكميات المختارة في العملية الحالية.
+        private double GetDeliveryFeeIfInvoiceFullyReturned(
+            SQLiteConnection connection,
+            SQLiteTransaction transaction,
+            int invoiceId,
+            List<PreparedReturnItem> selectedItems)
+        {
+            var selectedQuantities = new Dictionary<int, double>();
+
+            if (selectedItems != null)
+            {
+                foreach (PreparedReturnItem item in selectedItems)
+                {
+                    if (item == null)
+                        continue;
+
+                    selectedQuantities[item.InvoiceItemId] =
+                        item.PackageQuantity;
+                }
+            }
+
+            bool allItemsReturned = true;
+            int invoiceItemsCount = 0;
+
+            using (var command = new SQLiteCommand(@"
+                SELECT
+                    sii.Id,
+                    sii.PackageQuantity,
+                    COALESCE(
+                        (
+                            SELECT SUM(sri.PackageQuantity)
+                            FROM SalesReturnItems sri
+                            INNER JOIN SalesReturns sr
+                                ON sr.Id = sri.ReturnId
+                            WHERE sri.InvoiceItemId = sii.Id
+                              AND sr.Status = 'Completed'
+                        ),
+                        0
+                    ) AS PreviouslyReturnedQuantity
+                FROM SalesInvoiceItems sii
+                WHERE sii.InvoiceId = @InvoiceId;",
+                connection,
+                transaction))
+            {
+                command.Parameters.AddWithValue("@InvoiceId", invoiceId);
+
+                using (var reader = command.ExecuteReader())
+                {
+                    while (reader.Read())
+                    {
+                        invoiceItemsCount++;
+
+                        int invoiceItemId =
+                            Convert.ToInt32(reader["Id"]);
+
+                        double originalQuantity =
+                            Convert.ToDouble(reader["PackageQuantity"]);
+
+                        double previouslyReturned =
+                            Convert.ToDouble(reader["PreviouslyReturnedQuantity"]);
+
+                        double selectedQuantity;
+                        if (!selectedQuantities.TryGetValue(
+                            invoiceItemId,
+                            out selectedQuantity))
+                        {
+                            selectedQuantity = 0;
+                        }
+
+                        double remainingQuantity =
+                            originalQuantity -
+                            previouslyReturned -
+                            selectedQuantity;
+
+                        if (remainingQuantity > Epsilon)
+                        {
+                            allItemsReturned = false;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (!allItemsReturned || invoiceItemsCount == 0)
+                return 0;
+
+            using (var command = new SQLiteCommand(@"
+                SELECT COALESCE(DeliveryFee, 0)
+                FROM SalesInvoiceDeliveryDetails
+                WHERE InvoiceId = @InvoiceId
+                LIMIT 1;",
+                connection,
+                transaction))
+            {
+                command.Parameters.AddWithValue("@InvoiceId", invoiceId);
+
+                object value = command.ExecuteScalar();
+
+                if (value == null || value == DBNull.Value)
+                    return 0;
+
+                double deliveryFee = Convert.ToDouble(value);
+
+                if (double.IsNaN(deliveryFee) ||
+                    double.IsInfinity(deliveryFee) ||
+                    deliveryFee < 0)
+                {
+                    throw new Exception(
+                        "رسوم التوصيل المسجلة في الفاتورة الأصلية غير صحيحة.");
+                }
+
+                return Math.Round(
+                    deliveryFee,
+                    2,
+                    MidpointRounding.AwayFromZero);
+            }
+        }
+
         public SalesReturnDetails GetRefundPreview(
             int userId,
             int invoiceId,
@@ -1990,7 +2160,8 @@ namespace Ocore.desktop.Services
         public double CalculateReturnAccountingTotal(
             int userId,
             int invoiceId,
-            List<SalesReturnItem> items)
+            List<SalesReturnItem> items,
+            bool includeDeliveryFee = true)
         {
             if (userId <= 0)
                 throw new Exception("رقم المستخدم غير صحيح.");
@@ -2034,6 +2205,7 @@ namespace Ocore.desktop.Services
                         }
 
                         var usedInvoiceItems = new HashSet<int>();
+                        var preparedItems = new List<PreparedReturnItem>();
                         decimal accountingTotal = 0m;
 
                         foreach (var item in items)
@@ -2066,6 +2238,8 @@ namespace Ocore.desktop.Services
                                 prepared,
                                 info);
 
+                            preparedItems.Add(prepared);
+
                             if (string.Equals(
                                 prepared.TaxStatus,
                                 "Calculated",
@@ -2081,6 +2255,22 @@ namespace Ocore.desktop.Services
                                 accountingTotal +=
                                     Convert.ToDecimal(prepared.Total) -
                                     prepared.DiscountAmount;
+                            }
+                        }
+
+                        if (includeDeliveryFee)
+                        {
+                            double returnedDeliveryFee =
+                                GetDeliveryFeeIfInvoiceFullyReturned(
+                                    connection,
+                                    transaction,
+                                    invoiceId,
+                                    preparedItems);
+
+                            if (returnedDeliveryFee > Epsilon)
+                            {
+                                accountingTotal +=
+                                    Convert.ToDecimal(returnedDeliveryFee);
                             }
                         }
 

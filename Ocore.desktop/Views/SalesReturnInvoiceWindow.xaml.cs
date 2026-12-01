@@ -464,7 +464,8 @@ namespace Ocore.desktop.Views
                 returnsService.CalculateReturnAccountingTotal(
                     currentUserId,
                     selectedInvoiceId,
-                    new List<SalesReturnItem> { item });
+                    new List<SalesReturnItem> { item },
+                    false);
 
             accountingTotal = Math.Round(
                 accountingTotal,
@@ -682,6 +683,7 @@ namespace Ocore.desktop.Views
             try
             {
                 double accountingTotal = 0;
+                var selectedItems = new List<SalesReturnItem>();
 
                 if (ItemsDataGrid.ItemsSource == null)
                 {
@@ -704,7 +706,21 @@ namespace Ocore.desktop.Views
                     // يتم حسابها من لقطة الفاتورة الأصلية.
                     UpdateReturnDisplayAmounts(item);
 
+                    if (item.ReturnUnitQuantity > Epsilon)
+                        selectedItems.Add(item);
+
                     accountingTotal += item.DisplayTotal;
+                }
+
+                // إعادة حساب إجمالي المجموعة مرة واحدة حتى تُضاف رسوم التوصيل
+                // عند اكتمال جميع أصناف الفاتورة، وليس على كل سطر منفرداً.
+                if (selectedItems.Count > 0)
+                {
+                    accountingTotal =
+                        returnsService.CalculateReturnAccountingTotal(
+                            currentUserId,
+                            selectedInvoiceId,
+                            selectedItems);
                 }
 
                 accountingTotal = Math.Round(
