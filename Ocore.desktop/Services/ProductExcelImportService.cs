@@ -102,7 +102,7 @@ namespace Ocore.desktop.Services
                     });
                 }
 
-                ValidatePreviewPermissions(role, result);
+                ValidatePreviewPermissions(currentUserId, result);
             }
 
             return result;
@@ -173,7 +173,7 @@ namespace Ocore.desktop.Services
 
                         if (hasNew &&
                             !permissionService.HasPermission(
-                                role,
+                                currentUserId,
                                 "Products.Create"))
                         {
                             throw new UnauthorizedAccessException(
@@ -182,7 +182,7 @@ namespace Ocore.desktop.Services
 
                         if (hasUpdates &&
                             !permissionService.HasPermission(
-                                role,
+                                currentUserId,
                                 "Products.Edit"))
                         {
                             throw new UnauthorizedAccessException(
@@ -1278,7 +1278,7 @@ namespace Ocore.desktop.Services
         }
 
         private void ValidatePreviewPermissions(
-            string role,
+            int currentUserId,
             List<ProductExcelImportPreviewRow> rows)
         {
             bool hasNew = rows.Any(
@@ -1291,7 +1291,7 @@ namespace Ocore.desktop.Services
 
             if (hasNew &&
                 !permissionService.HasPermission(
-                    role,
+                    currentUserId,
                     "Products.Create"))
             {
                 foreach (var row in rows.Where(
@@ -1305,7 +1305,7 @@ namespace Ocore.desktop.Services
 
             if (hasUpdates &&
                 !permissionService.HasPermission(
-                    role,
+                    currentUserId,
                     "Products.Edit"))
             {
                 foreach (var row in rows.Where(
