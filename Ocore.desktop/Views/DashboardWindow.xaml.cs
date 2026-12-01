@@ -380,7 +380,8 @@ namespace Ocore.desktop.Views
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    "تعذر التحقق من كلمة مرور المدير.\n" + ex.Message,
+                    "تعذر التحقق من كلمة مرور المدير.
+" + ex.Message,
                     "خطأ في التحقق",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
@@ -719,7 +720,8 @@ namespace Ocore.desktop.Views
                     }
 
                     var confirm = MessageBox.Show(
-                        "هل تريد تأكيد إغلاق الشيفت بالمبالغ الفعلية التي أدخلتها؟\n" +
+                        "هل تريد تأكيد إغلاق الشيفت بالمبالغ الفعلية التي أدخلتها؟
+" +
                         "سيتم تسجيل اسمك ووقت الإغلاق والفروق لكل وسيلة دفع.",
                         "تأكيد إغلاق الشيفت",
                         MessageBoxButton.YesNo,
@@ -787,7 +789,9 @@ namespace Ocore.desktop.Views
                     {
                         MessageBox.Show(
                             "تم إغلاق الشيفت بنجاح وحفظ المبالغ الفعلية والفروق، " +
-                            "لكن تعذرت طباعة تقرير الإغلاق على طابعة الكاشير.\n\n" +
+                            "لكن تعذرت طباعة تقرير الإغلاق على طابعة الكاشير.
+
+" +
                             printException.Message,
                             "تعذر طباعة تقرير الإغلاق",
                             MessageBoxButton.OK,
@@ -1358,6 +1362,18 @@ namespace Ocore.desktop.Views
             OpenIndependentWindow(window);
         }
 
+        private void DeliveryButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!permissionService.HasPermission(currentUserId, "Sales.View"))
+            {
+                MessageBox.Show("ليس لديك صلاحية الدخول إلى شاشة الدليفري.");
+                return;
+            }
+
+            var window = new DeliveryWindow(currentUserId);
+            OpenIndependentWindow(window);
+        }
+
         // ==========================================
         // سجل فواتير البيع
         // ==========================================
@@ -1727,7 +1743,8 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             var result = MessageBox.Show(
-                "هل تريد تسجيل الخروج؟\n"
+                "هل تريد تسجيل الخروج؟
+"
                 + "سيتم إغلاق النوافذ المفتوحة.",
                 "تسجيل الخروج",
                 MessageBoxButton.YesNo,

@@ -29,12 +29,13 @@ namespace Ocore.desktop.Views
         private double defaultDeliveryFee;
 
         private List<SalesProductSearchResult> allSearchResults;
-        private ObservableCollection<SaleInvoiceItem> invoiceItems;
+        private ObservableCollection<SaleInvoiceItem> invoiceItems = new ObservableCollection<SaleInvoiceItem>();
 
         private SalesProductSearchResult selectedSearchResult;
         private Product selectedProduct;
 
         private bool isSaving;
+        private bool isUiInitialized;
         private bool isUpdatingInvoice;
         private bool isLoadingCustomers;
         private bool isUpdatingCustomerSearch;
@@ -71,7 +72,6 @@ namespace Ocore.desktop.Views
 
             allSearchResults = new List<SalesProductSearchResult>();
             indexedSearchResults = new List<SalesProductSearchEntry>();
-            invoiceItems = new ObservableCollection<SaleInvoiceItem>();
 
             // مؤقت البحث: لا ينفذ البحث مع كل حرف.
             searchDebounceTimer = new DispatcherTimer();
@@ -179,6 +179,9 @@ namespace Ocore.desktop.Views
             SaveInvoiceButton.IsEnabled = false;
 
             UpdatePaymentFieldsVisibility();
+
+            // لا تسمح لأحداث XAML بتحديث الإجماليات قبل اكتمال تهيئة الشاشة.
+            isUiInitialized = true;
         }
 
         private async void SalesWindow_Loaded(
@@ -255,7 +258,7 @@ namespace Ocore.desktop.Views
 
         private void DeliveryCheckBox_Changed(object sender, RoutedEventArgs e)
         {
-            if (DeliveryDetailsPanel == null) return;
+            if (!isUiInitialized || DeliveryDetailsPanel == null) return;
             if (DeliveryCheckBox.IsChecked == true)
             {
                 Customer customer = GetSelectedCustomer();
@@ -272,7 +275,7 @@ namespace Ocore.desktop.Views
 
         private void DeliveryInput_TextChanged(object sender, TextChangedEventArgs e)
         {
-            if (!isSaving) UpdateGrandTotal();
+            if (isUiInitialized && !isSaving) UpdateGrandTotal();
         }
 
         private bool TryGetDeliveryValues(out bool isDelivery, out double fee, out string phone, out string address, out string error)
@@ -1336,6 +1339,11 @@ namespace Ocore.desktop.Views
 
         private void UpdateGrandTotal()
         {
+            // قد تُطلق عناصر XAML أحداث TextChanged أثناء InitializeComponent.
+            // لا نحسب الإجماليات إلا بعد اكتمال تهيئة الشاشة ومجموعة الأصناف.
+            if (!isUiInitialized || invoiceItems == null || GrandTotalText == null)
+                return;
+
             double subtotal = CalculateSubtotal();
 
             GrandTotalText.Text =

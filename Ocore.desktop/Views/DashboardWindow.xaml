@@ -98,6 +98,12 @@
                                 Padding="10"
                                 Click="SalesButton_Click"/>
 
+                        <Button x:Name="DeliveryButton"
+                                Content="🛵   الدليفري"
+                                Margin="10,3"
+                                Padding="10"
+                                Click="DeliveryButton_Click"/>
+
                         <Button x:Name="ExpensesButton"
                                 Content="💰   مصروفات الصيدلية"
                                 Margin="10,3"
