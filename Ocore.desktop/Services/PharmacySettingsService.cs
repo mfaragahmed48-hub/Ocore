@@ -30,7 +30,7 @@ namespace Ocore.desktop.Services
                 string role = GetActiveUserRole(connection, userId);
 
                 if (string.IsNullOrWhiteSpace(role) ||
-                    !permissionService.HasPermission(role, "Settings.Edit"))
+                    !permissionService.HasPermission(userId, "Settings.Edit"))
                 {
                     throw new UnauthorizedAccessException(
                         "ليس لديك صلاحية عرض إعدادات الصيدلية.");
@@ -53,9 +53,9 @@ namespace Ocore.desktop.Services
                 bool canPrint =
                     !string.IsNullOrWhiteSpace(role) &&
                     (
-                        permissionService.HasPermission(role, "Settings.Edit") ||
-                        permissionService.HasPermission(role, "Purchases.View") ||
-                        permissionService.HasPermission(role, "Sales.View")
+                        permissionService.HasPermission(userId, "Settings.Edit") ||
+                        permissionService.HasPermission(userId, "Purchases.View") ||
+                        permissionService.HasPermission(userId, "Sales.View")
                     );
 
                 if (!canPrint)
@@ -203,7 +203,7 @@ namespace Ocore.desktop.Services
 
                         if (string.IsNullOrWhiteSpace(role) ||
                             !permissionService.HasPermission(
-                                role,
+                                userId,
                                 "Settings.Edit"))
                         {
                             throw new UnauthorizedAccessException(
