@@ -1,7 +1,6 @@
 ﻿
 using System;
 using System.Collections.Generic;
-using System.Configuration;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
@@ -56,8 +55,6 @@ namespace Ocore.desktop
 
                 ownsMutex = createdNew;
 
-                // إذا كان البرنامج مفتوحًا بالفعل،
-                // نرسل رابط العودة إلى النسخة المفتوحة.
                 if (!ownsMutex)
                 {
                     if (e.Args != null && e.Args.Length > 0)
@@ -69,10 +66,7 @@ namespace Ocore.desktop
                     return;
                 }
 
-                // تسجيل رابط Ocore داخل Windows.
                 RegisterOAuthProtocol();
-
-                // تشغيل مستمع استقبال الرابط من النسخ الأخرى.
                 StartPipeServer();
 
                 var backupService = new DatabaseBackupService();
@@ -93,7 +87,6 @@ namespace Ocore.desktop
                 MainWindow = mainWindow;
                 mainWindow.Show();
 
-                // استقبال الرابط إذا تم تشغيل البرنامج من رابط مباشرة.
                 if (e.Args != null && e.Args.Length > 0)
                 {
                     HandleOAuthCallback(e.Args[0]);
@@ -145,7 +138,6 @@ namespace Ocore.desktop
             }
         }
 
-        // التحقق من شكل رابط العودة قبل التعامل معه.
         private static bool IsValidOAuthCallback(string callbackUrl)
         {
             if (string.IsNullOrWhiteSpace(callbackUrl))
@@ -182,7 +174,6 @@ namespace Ocore.desktop
                 string.IsNullOrEmpty(uri.Fragment);
         }
 
-        // استقبال الرابط والتحقق من الرمز والحالة.
         private async void HandleOAuthCallback(string callbackUrl)
         {
             if (callbackProcessing)
@@ -240,22 +231,25 @@ namespace Ocore.desktop
                         "رمز التحقق أو بيانات الحالة غير صالحة.");
                 }
 
-                string supabaseUrl =
-                    ConfigurationManager.AppSettings["SupabaseUrl"];
+                // تحميل إعدادات مشروع Supabase الذي اختاره مدير الصيدلية.
+                var projectSettingsService =
+                    new SupabaseProjectSettingsService();
 
-                string publishableKey =
-                    ConfigurationManager.AppSettings["SupabasePublishableKey"];
+                SupabaseProjectSettings projectSettings =
+                    projectSettingsService.Load();
 
-                if (string.IsNullOrWhiteSpace(supabaseUrl) ||
-                    string.IsNullOrWhiteSpace(publishableKey))
+                if (projectSettings == null ||
+                    string.IsNullOrWhiteSpace(projectSettings.ProjectUrl) ||
+                    string.IsNullOrWhiteSpace(projectSettings.PublishableKey))
                 {
                     throw new InvalidOperationException(
-                        "إعدادات Supabase غير مكتملة في ملف App.config.");
+                        "لم يتم إعداد مشروع Supabase على هذا الجهاز. " +
+                        "افتح إعدادات الصيدلية وأدخل بيانات مشروعك أولًا.");
                 }
 
                 var authService = new SupabaseAuthService(
-                    supabaseUrl,
-                    publishableKey);
+                    projectSettings.ProjectUrl,
+                    projectSettings.PublishableKey);
 
                 SupabaseAuthResult result =
                     await authService.ExchangeCodeForSessionAsync(
@@ -296,7 +290,6 @@ namespace Ocore.desktop
             }
         }
 
-        // استخراج معاملات الرابط مع رفض المعاملات المكررة.
         private static Dictionary<string, string> ParseCallbackQuery(
             string query)
         {
