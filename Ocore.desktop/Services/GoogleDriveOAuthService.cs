@@ -102,7 +102,7 @@ namespace Ocore.desktop.Services
                 int port = ((IPEndPoint)listener.LocalEndpoint).Port;
                 string redirectUri =
                     "http://127.0.0.1:" + port.ToString(
-                        System.Globalization.CultureInfo.InvariantCulture) + "/";
+                        System.Globalization.CultureInfo.InvariantCulture);
 
                 string authorizationUrl = BuildAuthorizationUrl(
                     redirectUri,
