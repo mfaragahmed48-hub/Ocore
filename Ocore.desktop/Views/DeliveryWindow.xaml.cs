@@ -4113,12 +4113,4 @@ namespace Ocore.desktop.Views
         #endregion
     }
 
-    internal class DiscountFraction
-    {
-        public SaleInvoiceItem Item { get; set; }
-
-        public decimal Fraction { get; set; }
-
-        public int OriginalOrder { get; set; }
-    }
 }
