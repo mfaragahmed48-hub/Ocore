@@ -255,7 +255,17 @@ namespace Ocore.desktop.Views
 
         private void DeliveryCheckBox_Changed(object sender, RoutedEventArgs e)
         {
-            if (DeliveryDetailsPanel == null) return;
+            // قد يُطلق حدث Checked أثناء InitializeComponent قبل إنشاء بقية عناصر XAML.
+            // لا نستخدم أي عنصر من عناصر التوصيل إلا بعد اكتمال تهيئتها جميعًا.
+            if (DeliveryDetailsPanel == null ||
+                DeliveryCheckBox == null ||
+                DeliveryFeeTextBox == null ||
+                DeliveryPhoneTextBox == null ||
+                DeliveryAddressTextBox == null)
+            {
+                return;
+            }
+
             if (DeliveryCheckBox.IsChecked == true)
             {
                 Customer customer = GetSelectedCustomer();
