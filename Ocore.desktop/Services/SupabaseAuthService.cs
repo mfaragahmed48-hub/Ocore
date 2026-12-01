@@ -111,7 +111,9 @@ namespace Ocore.desktop.Services
             var request = new SupabaseSignUpRequest
             {
                 email = email.Trim(),
-                password = password
+                password = password,
+                code_challenge = challenge,
+                code_challenge_method = "s256"
             };
 
             string redirectWithState =
@@ -120,10 +122,7 @@ namespace Ocore.desktop.Services
 
             string endpoint =
                 "/auth/v1/signup?redirect_to=" +
-                Uri.EscapeDataString(redirectWithState) +
-                "&code_challenge=" +
-                Uri.EscapeDataString(challenge) +
-                "&code_challenge_method=s256";
+                Uri.EscapeDataString(redirectWithState);
 
             try
             {
@@ -195,15 +194,13 @@ namespace Ocore.desktop.Services
                     "فشل التحقق الأمني من رابط العودة.");
             }
 
-            // حذف العملية قبل تبادل الرمز لمنع إعادة استخدامها.
-            DeletePendingPkce();
-
             var request = new SupabasePkceExchangeRequest
             {
                 auth_code = authCode,
                 code_verifier = pending.code_verifier
             };
 
+            // لا نحذف بيانات PKCE قبل نجاح تبادل الرمز.
             SupabaseAuthResult result =
                 await SendAuthRequestAsync<SupabaseAuthResult>(
                     "/auth/v1/token?grant_type=pkce",
@@ -222,6 +219,9 @@ namespace Ocore.desktop.Services
                 : null;
 
             SaveSession(result, email);
+
+            // حذف بيانات PKCE بعد نجاح التبادل وحفظ الجلسة.
+            DeletePendingPkce();
 
             return result;
         }
@@ -799,6 +799,12 @@ namespace Ocore.desktop.Services
 
         [DataMember]
         public string password { get; set; }
+
+        [DataMember]
+        public string code_challenge { get; set; }
+
+        [DataMember]
+        public string code_challenge_method { get; set; }
     }
 
     [DataContract]
