@@ -16,7 +16,7 @@ namespace Ocore.desktop.Services
         private static readonly HttpClient Http = CreateHttpClient();
 
         private const string RedirectUri = "ocore://auth/callback";
-        private const int PkceValidityMinutes = 15;
+        private const int PkceValidityHours = 24;
 
         private readonly string projectUrl;
         private readonly string publishableKey;
@@ -82,7 +82,8 @@ namespace Ocore.desktop.Services
                     request);
 
             if (result == null ||
-                string.IsNullOrWhiteSpace(result.access_token))
+                string.IsNullOrWhiteSpace(result.access_token) ||
+                string.IsNullOrWhiteSpace(result.refresh_token))
             {
                 throw new SupabaseAuthException(
                     "لم يتم استلام جلسة تسجيل دخول صالحة.");
@@ -93,63 +94,89 @@ namespace Ocore.desktop.Services
             return result;
         }
 
-        // إنشاء حساب جديد باستخدام PKCE.
+        // إنشاء حساب جديد باستخدام PKCE و state.
         public async Task<SupabaseAuthResult> SignUpAsync(
             string email,
             string password)
         {
             ValidateCredentials(email, password);
 
-            string verifier = GenerateCodeVerifier();
+            string verifier = GenerateRandomToken(32);
             string challenge = GenerateCodeChallenge(verifier);
+            string state = GenerateRandomToken(32);
 
-            // نحفظ المفتاح قبل إرسال طلب التسجيل.
-            SavePendingPkce(verifier);
+            // حفظ بيانات العملية محليًا بتشفير DPAPI.
+            SavePendingPkce(verifier, state);
 
             var request = new SupabaseSignUpRequest
             {
                 email = email.Trim(),
-                password = password,
-                code_challenge = challenge,
-                code_challenge_method = "s256"
+                password = password
             };
+
+            string redirectWithState =
+                RedirectUri + "?state=" +
+                Uri.EscapeDataString(state);
 
             string endpoint =
                 "/auth/v1/signup?redirect_to=" +
-                Uri.EscapeDataString(RedirectUri);
+                Uri.EscapeDataString(redirectWithState) +
+                "&code_challenge=" +
+                Uri.EscapeDataString(challenge) +
+                "&code_challenge_method=s256";
 
-            SupabaseAuthResult result =
-                await SendAuthRequestAsync<SupabaseAuthResult>(
-                    endpoint,
-                    request);
-
-            // بعض إعدادات Supabase قد تعيد جلسة مباشرة.
-            if (result != null &&
-                !string.IsNullOrWhiteSpace(result.access_token) &&
-                !string.IsNullOrWhiteSpace(result.refresh_token))
+            try
             {
-                SaveSession(result, email.Trim());
-                DeletePendingPkce();
-            }
+                SupabaseAuthResult result =
+                    await SendAuthRequestAsync<SupabaseAuthResult>(
+                        endpoint,
+                        request);
 
-            return result;
+                // في حالة إرجاع جلسة مباشرة.
+                if (result != null &&
+                    !string.IsNullOrWhiteSpace(result.access_token) &&
+                    !string.IsNullOrWhiteSpace(result.refresh_token))
+                {
+                    SaveSession(result, email.Trim());
+                    DeletePendingPkce();
+                }
+
+                return result;
+            }
+            catch
+            {
+                DeletePendingPkce();
+                throw;
+            }
         }
 
-        // استبدال رمز العودة بجلسة دخول بعد تأكيد البريد.
+        // استبدال رمز العودة بجلسة بعد التحقق من state.
         public async Task<SupabaseAuthResult> ExchangeCodeForSessionAsync(
-            string authCode)
+            string authCode,
+            string returnedState)
         {
-            if (string.IsNullOrWhiteSpace(authCode))
-                throw new ArgumentException(
-                    "رمز التحقق غير موجود.");
+            if (string.IsNullOrWhiteSpace(authCode) ||
+                authCode.Length > 4096)
+            {
+                throw new SupabaseAuthException(
+                    "رمز التحقق غير صالح.");
+            }
+
+            if (string.IsNullOrWhiteSpace(returnedState) ||
+                returnedState.Length > 256)
+            {
+                throw new SupabaseAuthException(
+                    "بيانات التحقق من العودة غير صالحة.");
+            }
 
             PendingPkceData pending = LoadPendingPkce();
 
             if (pending == null ||
-                string.IsNullOrWhiteSpace(pending.code_verifier))
+                string.IsNullOrWhiteSpace(pending.code_verifier) ||
+                string.IsNullOrWhiteSpace(pending.state))
             {
                 throw new SupabaseAuthException(
-                    "لم يتم العثور على بيانات التحقق المحلية. " +
+                    "لم يتم العثور على بيانات عملية التحقق المحلية. " +
                     "يرجى بدء التسجيل من جديد.");
             }
 
@@ -158,11 +185,17 @@ namespace Ocore.desktop.Services
                 DeletePendingPkce();
 
                 throw new SupabaseAuthException(
-                    "انتهت صلاحية عملية التحقق. يرجى بدء التسجيل من جديد.");
+                    "انتهت صلاحية عملية التسجيل. يرجى بدء التسجيل من جديد.");
             }
 
-            // نحذف بيانات العملية قبل إرسال طلب الاستبدال
-            // لمنع إعادة استخدام نفس العملية من رابط آخر.
+            // منع تزوير رابط العودة أو استخدام عملية أخرى.
+            if (!FixedTimeEquals(pending.state, returnedState))
+            {
+                throw new SupabaseAuthException(
+                    "فشل التحقق الأمني من رابط العودة.");
+            }
+
+            // حذف العملية قبل تبادل الرمز لمنع إعادة استخدامها.
             DeletePendingPkce();
 
             var request = new SupabasePkceExchangeRequest
@@ -215,13 +248,13 @@ namespace Ocore.desktop.Services
                 DeleteLocalSession();
                 return null;
             }
-            catch (IOException)
-            {
-                return null;
-            }
             catch (SerializationException)
             {
                 DeleteLocalSession();
+                return null;
+            }
+            catch (IOException)
+            {
                 return null;
             }
         }
@@ -459,10 +492,10 @@ namespace Ocore.desktop.Services
             }
         }
 
-        // إنشاء Code Verifier عشوائي.
-        private static string GenerateCodeVerifier()
+        // إنشاء قيمة عشوائية آمنة.
+        private static string GenerateRandomToken(int byteCount)
         {
-            byte[] randomBytes = new byte[32];
+            byte[] randomBytes = new byte[byteCount];
 
             using (var generator = new RNGCryptoServiceProvider())
             {
@@ -473,8 +506,7 @@ namespace Ocore.desktop.Services
         }
 
         // إنشاء SHA256 Code Challenge.
-        private static string GenerateCodeChallenge(
-            string verifier)
+        private static string GenerateCodeChallenge(string verifier)
         {
             byte[] verifierBytes =
                 Encoding.ASCII.GetBytes(verifier);
@@ -494,14 +526,49 @@ namespace Ocore.desktop.Services
                 .Replace('/', '_');
         }
 
-        // حفظ بيانات PKCE مشفرة محليًا.
-        private void SavePendingPkce(string verifier)
+        // مقارنة آمنة لتقليل احتمالات تسريب معلومات المقارنة.
+        private static bool FixedTimeEquals(
+            string first,
+            string second)
+        {
+            if (first == null || second == null)
+                return false;
+
+            byte[] firstBytes = Encoding.UTF8.GetBytes(first);
+            byte[] secondBytes = Encoding.UTF8.GetBytes(second);
+
+            int difference = firstBytes.Length ^ secondBytes.Length;
+            int maxLength = Math.Max(
+                firstBytes.Length,
+                secondBytes.Length);
+
+            for (int i = 0; i < maxLength; i++)
+            {
+                byte a = i < firstBytes.Length
+                    ? firstBytes[i]
+                    : (byte)0;
+
+                byte b = i < secondBytes.Length
+                    ? secondBytes[i]
+                    : (byte)0;
+
+                difference |= a ^ b;
+            }
+
+            return difference == 0;
+        }
+
+        // حفظ بيانات PKCE و state مشفرة محليًا.
+        private void SavePendingPkce(
+            string verifier,
+            string state)
         {
             var pending = new PendingPkceData
             {
                 code_verifier = verifier,
-                expires_at_utc = DateTimeOffset.UtcNow.AddMinutes(
-                    PkceValidityMinutes)
+                state = state,
+                expires_at_utc = DateTimeOffset.UtcNow.AddHours(
+                    PkceValidityHours)
             };
 
             byte[] serialized = Serialize(pending);
@@ -517,10 +584,27 @@ namespace Ocore.desktop.Services
 
             File.WriteAllBytes(temporaryFile, encrypted);
 
-            if (File.Exists(pendingPkceFile))
-                File.Delete(pendingPkceFile);
+            try
+            {
+                if (File.Exists(pendingPkceFile))
+                {
+                    File.Replace(
+                        temporaryFile,
+                        pendingPkceFile,
+                        null);
+                }
+                else
+                {
+                    File.Move(temporaryFile, pendingPkceFile);
+                }
+            }
+            catch
+            {
+                if (File.Exists(temporaryFile))
+                    File.Delete(temporaryFile);
 
-            File.Move(temporaryFile, pendingPkceFile);
+                throw;
+            }
         }
 
         // قراءة بيانات PKCE المشفرة.
@@ -568,8 +652,7 @@ namespace Ocore.desktop.Services
                 File.Delete(temporaryFile);
         }
 
-        private static DateTimeOffset CalculateExpiry(
-            long expiresIn)
+        private static DateTimeOffset CalculateExpiry(long expiresIn)
         {
             if (expiresIn <= 0)
                 expiresIn = 3600;
@@ -716,12 +799,6 @@ namespace Ocore.desktop.Services
 
         [DataMember]
         public string password { get; set; }
-
-        [DataMember]
-        public string code_challenge { get; set; }
-
-        [DataMember]
-        public string code_challenge_method { get; set; }
     }
 
     [DataContract]
@@ -739,6 +816,9 @@ namespace Ocore.desktop.Services
     {
         [DataMember]
         public string code_verifier { get; set; }
+
+        [DataMember]
+        public string state { get; set; }
 
         [DataMember]
         public DateTimeOffset expires_at_utc { get; set; }
