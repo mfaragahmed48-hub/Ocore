@@ -1,0 +1,155 @@
+﻿<Window x:Class="Ocore.desktop.Views.CloudProjectSetupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="O CORE - إعداد الاتصال السحابي"
+        Height="620"
+        Width="850"
+        MinHeight="580"
+        MinWidth="750"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResize"
+        FlowDirection="RightToLeft"
+        Background="#F3F7F5">
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="280"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Background="#123D35">
+            <StackPanel VerticalAlignment="Center"
+                        HorizontalAlignment="Center"
+                        Margin="25">
+
+                <TextBlock Text="O CORE"
+                           FontSize="38"
+                           FontWeight="Bold"
+                           Foreground="White"
+                           HorizontalAlignment="Center"/>
+
+                <TextBlock Text="CLOUD CONNECTION"
+                           FontSize="12"
+                           Foreground="#B9DCD0"
+                           Margin="0,10,0,35"
+                           HorizontalAlignment="Center"/>
+
+                <TextBlock Text="سحابة مستقلة لصيدليتك"
+                           FontSize="19"
+                           FontWeight="Bold"
+                           Foreground="White"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"/>
+
+                <TextBlock Text="يتم الاتصال بمشروع Supabase الذي تنشئه وتملكه أنت."
+                           FontSize="14"
+                           Foreground="#D0E4DD"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           Margin="0,15,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer Grid.Column="1"
+                      VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="38,35">
+
+                <TextBlock Text="إعداد المشروع السحابي"
+                           FontSize="26"
+                           FontWeight="Bold"
+                           Foreground="#173B32"/>
+
+                <TextBlock Text="أدخل بيانات مشروع Supabase الخاص بصيدليتك."
+                           FontSize="14"
+                           Foreground="#687B74"
+                           Margin="0,8,0,25"/>
+
+                <TextBlock Text="Project URL"
+                           FontWeight="SemiBold"
+                           Margin="0,0,0,7"/>
+
+                <TextBox x:Name="ProjectUrlBox"
+                         Height="43"
+                         FontSize="14"
+                         Padding="10"
+                         FlowDirection="LeftToRight"
+                         VerticalContentAlignment="Center"
+                         ToolTip="https://your-project.supabase.co"/>
+
+                <TextBlock Text="Publishable Key"
+                           FontWeight="SemiBold"
+                           Margin="0,20,0,7"/>
+
+                <PasswordBox x:Name="PublishableKeyBox"
+                             Height="43"
+                             FontSize="14"
+                             Padding="10"
+                             FlowDirection="LeftToRight"
+                             VerticalContentAlignment="Center"/>
+
+                <Border Background="#E7F2ED"
+                        CornerRadius="8"
+                        Padding="13"
+                        Margin="0,22,0,20">
+
+                    <StackPanel>
+                        <TextBlock Text="من أين تحصل على البيانات؟"
+                                   FontWeight="Bold"
+                                   Foreground="#176448"
+                                   Margin="0,0,0,8"/>
+
+                        <TextBlock Text="1. افتح مشروعك في موقع Supabase."
+                                   Foreground="#36584D"
+                                   Margin="0,3"/>
+
+                        <TextBlock Text="2. افتح Project Settings ثم Data API للحصول على Project URL."
+                                   Foreground="#36584D"
+                                   TextWrapping="Wrap"
+                                   Margin="0,3"/>
+
+                        <TextBlock Text="3. افتح API Keys وانسخ Publishable Key."
+                                   Foreground="#36584D"
+                                   TextWrapping="Wrap"
+                                   Margin="0,3"/>
+
+                        <TextBlock Text="لا تستخدم Secret Key أو service_role."
+                                   Foreground="#A33B32"
+                                   FontWeight="SemiBold"
+                                   Margin="0,8,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock x:Name="StatusText"
+                           Foreground="#B33A32"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,12"/>
+
+                <Button x:Name="SaveButton"
+                        Content="حفظ إعدادات السحابة"
+                        Height="48"
+                        Background="#087F5B"
+                        Foreground="White"
+                        FontSize="16"
+                        FontWeight="Bold"
+                        BorderThickness="0"
+                        Cursor="Hand"
+                        Click="SaveButton_Click"/>
+
+                <Button Content="إغلاق"
+                        Height="42"
+                        Margin="0,10,0,0"
+                        Background="#E5EBE8"
+                        Foreground="#36584D"
+                        BorderThickness="0"
+                        Cursor="Hand"
+                        Click="CloseButton_Click"/>
+
+                <TextBlock Text="يتم حفظ البيانات محليًا بصورة مشفرة باستخدام حماية Windows."
+                           FontSize="11"
+                           Foreground="#71817C"
+                           TextWrapping="Wrap"
+                           Margin="0,18,0,0"/>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

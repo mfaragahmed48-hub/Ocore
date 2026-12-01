@@ -204,6 +204,9 @@
     <Compile Include="Views\BatchSelectionWindow.xaml.cs">
       <DependentUpon>BatchSelectionWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\CloudProjectSetupWindow.xaml.cs">
+      <DependentUpon>CloudProjectSetupWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\DashboardWindow.Expenses.cs" />
     <Compile Include="Views\DashboardWindow.ExpiryAlerts.cs" />
     <Compile Include="Views\DashboardWindow.Expenses.xaml.cs" />
@@ -245,7 +248,7 @@
     <Compile Include="Services\DeviceEnrollmentService.cs" />
     <Compile Include="Services\DeviceRequestSigner.cs" />
     <Compile Include="Services\DeviceAuthenticationService.cs" />
-<Compile Include="Services\SupabaseProjectSettingsService.cs" />
+    <Compile Include="Services\SupabaseProjectSettingsService.cs" />
     <Compile Include="Services\CustomerAccountService.cs" />
     <Compile Include="Services\CustomerService.cs" />
     <Compile Include="Services\DrugCatalogImportService.cs" />
@@ -390,6 +393,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\BatchSelectionWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\CloudProjectSetupWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
