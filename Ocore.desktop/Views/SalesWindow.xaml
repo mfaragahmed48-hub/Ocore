@@ -20,7 +20,6 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- Header -->
@@ -638,39 +637,8 @@
             </Grid>
         </Border>
 
-        <!-- بيانات التوصيل -->
-        <Border Grid.Row="5" x:Name="DeliveryDetailsPanel"
-                Background="White" CornerRadius="8" Padding="10" Margin="0,8,0,0">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="1.1*"/>
-                    <ColumnDefinition Width="1.1*"/>
-                    <ColumnDefinition Width="2*"/>
-                </Grid.ColumnDefinitions>
-                <CheckBox x:Name="DeliveryCheckBox" Grid.Column="0" Content="توصيل للعميل"
-                          VerticalAlignment="Center" FontWeight="Bold"
-                          Checked="DeliveryCheckBox_Changed" Unchecked="DeliveryCheckBox_Changed"/>
-                <StackPanel Grid.Column="1" Margin="8,0">
-                    <TextBlock Text="رسوم التوصيل" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                    <TextBox x:Name="DeliveryFeeTextBox" Text="0" Height="30"
-                             VerticalContentAlignment="Center" TextChanged="DeliveryInput_TextChanged"/>
-                </StackPanel>
-                <StackPanel Grid.Column="2" Margin="8,0">
-                    <TextBlock Text="هاتف العميل" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                    <TextBox x:Name="DeliveryPhoneTextBox" Height="30"
-                             VerticalContentAlignment="Center" TextChanged="DeliveryInput_TextChanged"/>
-                </StackPanel>
-                <StackPanel Grid.Column="3" Margin="8,0">
-                    <TextBlock Text="عنوان التوصيل التفصيلي" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                    <TextBox x:Name="DeliveryAddressTextBox" Height="30"
-                             VerticalContentAlignment="Center" TextChanged="DeliveryInput_TextChanged"/>
-                </StackPanel>
-            </Grid>
-        </Border>
-
         <!-- Action Buttons -->
-        <Border Grid.Row="6"
+        <Border Grid.Row="5"
                 Background="White"
                 CornerRadius="8"
                 Padding="7"

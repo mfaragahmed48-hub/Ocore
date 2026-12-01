@@ -25,17 +25,14 @@ namespace Ocore.desktop.Views
         private readonly SalesService salesService;
         private readonly CustomerService customerService;
         private readonly ProductService productService;
-        private readonly PharmacySettingsService pharmacySettingsService;
-        private double defaultDeliveryFee;
 
         private List<SalesProductSearchResult> allSearchResults;
-        private ObservableCollection<SaleInvoiceItem> invoiceItems = new ObservableCollection<SaleInvoiceItem>();
+        private ObservableCollection<SaleInvoiceItem> invoiceItems;
 
         private SalesProductSearchResult selectedSearchResult;
         private Product selectedProduct;
 
         private bool isSaving;
-        private bool isUiInitialized;
         private bool isUpdatingInvoice;
         private bool isLoadingCustomers;
         private bool isUpdatingCustomerSearch;
@@ -67,11 +64,10 @@ namespace Ocore.desktop.Views
             salesService = new SalesService();
             customerService = new CustomerService();
             productService = new ProductService();
-            pharmacySettingsService = new PharmacySettingsService();
-            defaultDeliveryFee = 0;
 
             allSearchResults = new List<SalesProductSearchResult>();
             indexedSearchResults = new List<SalesProductSearchEntry>();
+            invoiceItems = new ObservableCollection<SaleInvoiceItem>();
 
             // مؤقت البحث: لا ينفذ البحث مع كل حرف.
             searchDebounceTimer = new DispatcherTimer();
@@ -179,9 +175,6 @@ namespace Ocore.desktop.Views
             SaveInvoiceButton.IsEnabled = false;
 
             UpdatePaymentFieldsVisibility();
-
-            // لا تسمح لأحداث XAML بتحديث الإجماليات قبل اكتمال تهيئة الشاشة.
-            isUiInitialized = true;
         }
 
         private async void SalesWindow_Loaded(
@@ -189,7 +182,6 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             UpdatePaymentFieldsVisibility();
-            LoadDefaultDeliveryFee();
 
             LoadCustomers();
             RefreshInvoice();
@@ -240,68 +232,6 @@ namespace Ocore.desktop.Views
                     "تحميل الأدوية والأصناف",
                     ex);
             }
-        }
-
-        private void LoadDefaultDeliveryFee()
-        {
-            try
-            {
-                PharmacySettings settings = pharmacySettingsService.GetSettingsForPrinting(currentUserId);
-                defaultDeliveryFee = settings == null ? 0 : Math.Max(0, settings.DefaultDeliveryFee);
-                DeliveryFeeTextBox.Text = defaultDeliveryFee.ToString("0.##", CultureInfo.CurrentCulture);
-            }
-            catch (Exception ex)
-            {
-                Ocore.desktop.ErrorDialog.Show("تحميل رسوم التوصيل الافتراضية", ex);
-            }
-        }
-
-        private void DeliveryCheckBox_Changed(object sender, RoutedEventArgs e)
-        {
-            if (!isUiInitialized || DeliveryDetailsPanel == null) return;
-            if (DeliveryCheckBox.IsChecked == true)
-            {
-                Customer customer = GetSelectedCustomer();
-                if (customer != null)
-                {
-                    if (string.IsNullOrWhiteSpace(DeliveryPhoneTextBox.Text)) DeliveryPhoneTextBox.Text = customer.Phone ?? string.Empty;
-                    if (string.IsNullOrWhiteSpace(DeliveryAddressTextBox.Text)) DeliveryAddressTextBox.Text = customer.Address ?? string.Empty;
-                }
-                if (string.IsNullOrWhiteSpace(DeliveryFeeTextBox.Text) || DeliveryFeeTextBox.Text == "0")
-                    DeliveryFeeTextBox.Text = defaultDeliveryFee.ToString("0.##", CultureInfo.CurrentCulture);
-            }
-            UpdateGrandTotal();
-        }
-
-        private void DeliveryInput_TextChanged(object sender, TextChangedEventArgs e)
-        {
-            if (isUiInitialized && !isSaving) UpdateGrandTotal();
-        }
-
-        private bool TryGetDeliveryValues(out bool isDelivery, out double fee, out string phone, out string address, out string error)
-        {
-            isDelivery = DeliveryCheckBox.IsChecked == true;
-            fee = 0;
-            phone = (DeliveryPhoneTextBox.Text ?? string.Empty).Trim();
-            address = (DeliveryAddressTextBox.Text ?? string.Empty).Trim();
-            error = string.Empty;
-            if (!isDelivery) return true;
-            if (GetSelectedCustomer() == null)
-            {
-                error = "اختر عميلًا مسجلًا قبل تفعيل التوصيل.";
-                return false;
-            }
-            if (!TryParseMoney(DeliveryFeeTextBox.Text, out fee) || fee < 0)
-            {
-                error = "رسوم التوصيل غير صحيحة.";
-                return false;
-            }
-            if (string.IsNullOrWhiteSpace(phone) || string.IsNullOrWhiteSpace(address))
-            {
-                error = "أدخل هاتف العميل وعنوان التوصيل التفصيلي.";
-                return false;
-            }
-            return true;
         }
 
         #region Customers
@@ -497,16 +427,6 @@ namespace Ocore.desktop.Views
         {
             if (isLoadingCustomers)
                 return;
-
-            if (DeliveryCheckBox.IsChecked == true)
-            {
-                Customer selected = GetSelectedCustomer();
-                if (selected != null)
-                {
-                    DeliveryPhoneTextBox.Text = selected.Phone ?? string.Empty;
-                    DeliveryAddressTextBox.Text = selected.Address ?? string.Empty;
-                }
-            }
 
             UpdateGrandTotal();
         }
@@ -1063,18 +983,8 @@ namespace Ocore.desktop.Views
             if (discountAmount > subtotal)
                 discountAmount = subtotal;
 
-            bool isDelivery;
-            double deliveryFee;
-            string deliveryPhone;
-            string deliveryAddress;
-            string deliveryError;
-            if (!TryGetDeliveryValues(out isDelivery, out deliveryFee, out deliveryPhone, out deliveryAddress, out deliveryError))
-            {
-                errorMessage = deliveryError;
-                return false;
-            }
             netTotal = RoundMoney(
-                subtotal - discountAmount + deliveryFee);
+                subtotal - discountAmount);
 
             if (IsSplitPaymentMethod(GetPaymentMethod()))
             {
@@ -1339,11 +1249,6 @@ namespace Ocore.desktop.Views
 
         private void UpdateGrandTotal()
         {
-            // قد تُطلق عناصر XAML أحداث TextChanged أثناء InitializeComponent.
-            // لا نحسب الإجماليات إلا بعد اكتمال تهيئة الشاشة ومجموعة الأصناف.
-            if (!isUiInitialized || invoiceItems == null || GrandTotalText == null)
-                return;
-
             double subtotal = CalculateSubtotal();
 
             GrandTotalText.Text =
@@ -1570,10 +1475,6 @@ namespace Ocore.desktop.Views
             InstaPayAmountTextBox.Clear();
 
             UpdatePaymentFieldsVisibility();
-            DeliveryCheckBox.IsChecked = false;
-            DeliveryFeeTextBox.Text = defaultDeliveryFee.ToString("0.##", CultureInfo.CurrentCulture);
-            DeliveryPhoneTextBox.Clear();
-            DeliveryAddressTextBox.Clear();
             UpdateGrandTotal();
         }
 
@@ -3698,11 +3599,7 @@ namespace Ocore.desktop.Views
                                 cardAmount,
                                 cardReference,
                                 cashAmount,
-                                instaPayAmount,
-                                DeliveryCheckBox.IsChecked == true,
-                                ReadDeliveryFee(),
-                                DeliveryPhoneTextBox.Text,
-                                DeliveryAddressTextBox.Text);
+                                instaPayAmount);
                     }
                     else
                     {
@@ -3715,15 +3612,7 @@ namespace Ocore.desktop.Views
                                 discountValue,
                                 paidAmount,
                                 paymentMethod,
-                                paymentReference,
-                                -1,
-                                "",
-                                -1,
-                                -1,
-                                DeliveryCheckBox.IsChecked == true,
-                                ReadDeliveryFee(),
-                                DeliveryPhoneTextBox.Text,
-                                DeliveryAddressTextBox.Text);
+                                paymentReference);
                     }
 
                     invoiceSaved = true;
@@ -3807,15 +3696,6 @@ namespace Ocore.desktop.Views
                 isSaving = false;
                 UpdateGrandTotal();
             }
-        }
-
-        private double ReadDeliveryFee()
-        {
-            double fee;
-            if (DeliveryCheckBox.IsChecked != true) return 0;
-            if (!TryParseMoney(DeliveryFeeTextBox.Text, out fee) || fee < 0)
-                throw new InvalidOperationException("رسوم التوصيل غير صحيحة.");
-            return fee;
         }
 
         private void ClearSavedInvoice()
