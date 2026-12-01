@@ -195,6 +195,7 @@
     <Compile Include="Services\ShiftHandoverService.cs" />
     <Compile Include="Services\ShiftService.cs" />
     <Compile Include="Services\SupabaseAuthService.cs" />
+    <Compile Include="Services\SupabaseProjectSettingsService.cs" />
     <Compile Include="Services\TaxCalculationService.cs" />
     <Compile Include="Services\ThermalReceiptDocumentBuilder.cs" />
     <Compile Include="Views\AddProductsBulkWindow.xaml.cs">
@@ -243,7 +244,7 @@
     <Compile Include="Services\BatchService.cs" />
     <Compile Include="Services\DeviceEnrollmentService.cs" />
     <Compile Include="Services\DeviceRequestSigner.cs" />
-<Compile Include="Services\DeviceAuthenticationService.cs" />
+    <Compile Include="Services\DeviceAuthenticationService.cs" />
     <Compile Include="Services\CustomerAccountService.cs" />
     <Compile Include="Services\CustomerService.cs" />
     <Compile Include="Services\DrugCatalogImportService.cs" />
