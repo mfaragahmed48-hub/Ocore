@@ -179,6 +179,7 @@
     <Compile Include="Services\DeviceEnrollmentService.cs" />
     <Compile Include="Services\DeviceRequestSigner.cs" />
     <Compile Include="Services\ExpenseService.cs" />
+    <Compile Include="Services\GoogleDriveOAuthService.cs" />
     <Compile Include="Services\InventoryAuditQueryService.cs" />
     <Compile Include="Services\InventoryAuditService.cs" />
     <Compile Include="Services\InventoryProductTrackingService.cs" />
@@ -220,6 +221,9 @@
       <DependentUpon>ExpensesWindow.xaml</DependentUpon>
     </Compile>
     <Compile Include="Views\ExpiryAlertsWindow.cs" />
+    <Compile Include="Views\GoogleDriveConnectionWindow.xaml.cs">
+      <DependentUpon>GoogleDriveConnectionWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\InventoryAuditReportsWindow.cs" />
     <Compile Include="Views\InventoryAuditWindow.cs" />
     <Compile Include="Views\InventoryProductTrackingWindow.cs" />
@@ -233,6 +237,7 @@
     <Compile Include="Views\PurchaseReturnsWindow.xaml.cs">
       <DependentUpon>PurchaseReturnsWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\SettingsWindow.GoogleDrive.cs" />
     <Compile Include="Views\ShiftHistoryWindow.xaml.cs">
       <DependentUpon>ShiftHistoryWindow.xaml</DependentUpon>
     </Compile>
@@ -404,6 +409,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\ExpensesWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\GoogleDriveConnectionWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

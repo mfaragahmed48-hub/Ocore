@@ -1,4 +1,5 @@
 ﻿<Window x:Class="Ocore.desktop.Views.SettingsWindow"
+        Loaded="SettingsWindow_GoogleDriveLoaded"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="O CORE - إعدادات الصيدلية"
@@ -266,6 +267,41 @@
                                        FontSize="12"
                                        TextWrapping="Wrap"
                                        Margin="0,12,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Separator Margin="0,25,0,20"/>
+
+                    <!-- النسخ الاحتياطي عبر Google Drive -->
+                    <Border x:Name="GoogleDriveBackupSection"
+                            Background="#EFF6FF"
+                            BorderBrush="#BFDBFE"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="18">
+                        <StackPanel>
+                            <TextBlock Text="☁ النسخ الاحتياطي عبر Google Drive"
+                                       FontSize="19"
+                                       FontWeight="Bold"
+                                       Foreground="#1D4ED8"
+                                       Margin="0,0,0,12"/>
+                            <TextBlock Text="اربط حساب Google Drive الخاص بهذه الصيدلية. سيستخدم Ocore صلاحية محدودة لإدارة ملفات النسخ الاحتياطية التي ينشئها البرنامج فقط."
+                                       Foreground="#334155"
+                                       FontSize="13"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,14"/>
+                            <Button x:Name="GoogleDriveSettingsButton"
+                                    Content="⚙ إعداد وربط Google Drive"
+                                    Width="250"
+                                    Height="43"
+                                    HorizontalAlignment="Right"
+                                    Background="#2563EB"
+                                    Foreground="White"
+                                    FontSize="14"
+                                    FontWeight="Bold"
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Click="GoogleDriveSettingsButton_Click"/>
                         </StackPanel>
                     </Border>
 
