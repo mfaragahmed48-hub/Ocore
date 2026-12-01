@@ -100,32 +100,8 @@ namespace Ocore.desktop.Services
             {
                 connection.Open();
 
-                string role;
-
-                using (var command = new SQLiteCommand(
-                    @"SELECT Role
-                      FROM Users
-                      WHERE Id = @UserId
-                        AND IsActive = 1;",
-                    connection))
-                {
-                    command.Parameters.AddWithValue(
-                        "@UserId",
-                        userId);
-
-                    object result = command.ExecuteScalar();
-
-                    if (result == null)
-                    {
-                        throw new UnauthorizedAccessException(
-                            "المستخدم غير موجود أو غير نشط.");
-                    }
-
-                    role = Convert.ToString(result);
-                }
-
                 if (!permissionService.HasPermission(
-                    role,
+                    userId,
                     "Inventory.View"))
                 {
                     throw new UnauthorizedAccessException(
