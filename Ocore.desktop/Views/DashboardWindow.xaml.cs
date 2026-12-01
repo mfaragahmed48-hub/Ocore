@@ -163,8 +163,6 @@ namespace Ocore.desktop.Views
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
-            CaptureBreakModeVisibility();
-
             RefreshProductCount();
             RefreshLowStockSummary();
             RefreshShiftSummary();
@@ -198,11 +196,13 @@ namespace Ocore.desktop.Views
             DependencyObject parent,
             List<Button> buttons)
         {
-            int childCount = VisualTreeHelper.GetChildrenCount(parent);
-
-            for (int i = 0; i < childCount; i++)
+            foreach (object item in LogicalTreeHelper.GetChildren(parent))
             {
-                DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+                DependencyObject child = item as DependencyObject;
+
+                if (child == null)
+                    continue;
+
                 Button button = child as Button;
 
                 if (button != null)
@@ -230,6 +230,12 @@ namespace Ocore.desktop.Views
 
             if (confirmation != MessageBoxResult.Yes)
                 return;
+
+            if (breakModeOriginalVisibility == null ||
+                breakModeOriginalVisibility.Count == 0)
+            {
+                CaptureBreakModeVisibility();
+            }
 
             foreach (Window window in OwnedWindows.Cast<Window>().ToList())
                 CloseOwnedWindowTree(window);
