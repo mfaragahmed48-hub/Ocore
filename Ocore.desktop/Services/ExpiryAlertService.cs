@@ -102,7 +102,7 @@ namespace Ocore.desktop.Services
 
                 if (!permissionService.HasPermission(
                     userId,
-                    "Inventory.View"))
+                    "Inventory.ExpiryAlerts.View"))
                 {
                     throw new UnauthorizedAccessException(
                         "ليس لديك صلاحية عرض تنبيهات صلاحية المخزون.");
