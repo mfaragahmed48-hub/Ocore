@@ -518,35 +518,8 @@ namespace Ocore.desktop.Services
             int userId,
             string permission)
         {
-            string role;
-
-            using (var connection = new SQLiteConnection(connectionString))
-            {
-                connection.Open();
-
-                const string sql = @"
-                    SELECT Role
-                    FROM Users
-                    WHERE Id = @Id
-                      AND IsActive = 1
-                    LIMIT 1;";
-
-                using (var command = new SQLiteCommand(sql, connection))
-                {
-                    command.Parameters.AddWithValue("@Id", userId);
-
-                    object result = command.ExecuteScalar();
-
-                    if (result == null || result == DBNull.Value)
-                        throw new UnauthorizedAccessException(
-                            "المستخدم غير موجود أو غير نشط.");
-
-                    role = Convert.ToString(
-                        result, CultureInfo.InvariantCulture);
-                }
-            }
-
-            if (!permissionService.HasPermission(role, permission))
+            if (userId <= 0 ||
+                !permissionService.HasPermission(userId, permission))
             {
                 throw new UnauthorizedAccessException(
                     "ليس لديك صلاحية لتنفيذ هذه العملية.");
