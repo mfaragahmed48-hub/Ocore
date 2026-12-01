@@ -135,6 +135,7 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </ApplicationDefinition>
+    <Compile Include="Data\BackupLocationSettingsService.cs" />
     <Compile Include="Data\DatabaseBackupService.cs" />
     <Compile Include="Data\InventoryAuditSchema.cs" />
     <Compile Include="Data\InventoryCostLayerSchema.cs" />
