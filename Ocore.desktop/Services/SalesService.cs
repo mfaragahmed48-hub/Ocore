@@ -156,13 +156,9 @@ namespace Ocore.desktop.Services
 
                         DateTime invoiceDate = DateTime.Now;
 
+                        // رقم مؤقت فريد داخل المعاملة، وسيتم استبداله برقم مختصر بعد إنشاء سجل الفاتورة.
                         string invoiceNumber =
-                            "INV-" +
-                            invoiceDate.ToString(
-                                "yyyyMMdd-HHmmss",
-                                CultureInfo.InvariantCulture) +
-                            "-" +
-                            Guid.NewGuid().ToString("N").Substring(0, 8);
+                            "TMP-" + Guid.NewGuid().ToString("N");
 
                         string createdAt = invoiceDate.ToString(
                             "yyyy-MM-dd HH:mm:ss",
@@ -218,6 +214,24 @@ namespace Ocore.desktop.Services
                             "SELECT last_insert_rowid();", connection, transaction))
                         {
                             invoiceId = Convert.ToInt64(command.ExecuteScalar());
+                        }
+
+                        // رقم الفاتورة النهائي قصير وفريد اعتمادًا على رقم السجل الداخلي.
+                        invoiceNumber =
+                            "F-" + invoiceId.ToString(CultureInfo.InvariantCulture);
+
+                        using (var command = new SQLiteCommand(
+                            @"UPDATE SalesInvoices
+                              SET InvoiceNumber = @number
+                              WHERE Id = @invoiceId;",
+                            connection, transaction))
+                        {
+                            command.Parameters.AddWithValue("@number", invoiceNumber);
+                            command.Parameters.AddWithValue("@invoiceId", invoiceId);
+
+                            if (command.ExecuteNonQuery() != 1)
+                                throw new InvalidOperationException(
+                                    "تعذر تعيين رقم الفاتورة المختصر.");
                         }
 
                         var preparedItems = new List<PreparedSaleLine>();
