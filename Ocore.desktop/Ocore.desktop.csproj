@@ -171,6 +171,7 @@
     <Compile Include="Models\SalesReturnItem.cs" />
     <Compile Include="Models\Supplier.cs" />
     <Compile Include="Models\TaxModels.cs" />
+    <Compile Include="Services\CloudPharmacyService.cs" />
     <Compile Include="Services\ExpenseService.cs" />
     <Compile Include="Services\InventoryAuditQueryService.cs" />
     <Compile Include="Services\InventoryAuditService.cs" />
