@@ -2558,7 +2558,6 @@ namespace Ocore.desktop.Views
 
             List<ProductBatch> matchingBatches = currentBatches
                 .Where(batch => batch != null && batch.Id > 0 &&
-                    !batch.IsUntrackedProduct &&
                     string.Equals(NormalizeAllocationExpiryDate(batch.ExpiryDate),
                         expiryKey, StringComparison.Ordinal))
                 .GroupBy(batch => batch.Id)
