@@ -1984,7 +1984,7 @@ namespace Ocore.desktop.Services
 
             using (var command = new SQLiteCommand(@"
                 SELECT COALESCE(DeliveryFee, 0)
-                FROM SalesInvoiceDeliveryDetails
+                FROM SalesInvoiceDeliveries
                 WHERE InvoiceId = @InvoiceId
                 LIMIT 1;",
                 connection,
