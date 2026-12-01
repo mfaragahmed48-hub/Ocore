@@ -14,7 +14,7 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Inventory.View"))
             {
                 ExpiryAlertsCard.Visibility = Visibility.Collapsed;
@@ -42,7 +42,7 @@ namespace Ocore.desktop.Views
         private void RefreshExpiryAlertsSummary()
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Inventory.View"))
             {
                 ExpiryAlertsCard.Visibility = Visibility.Collapsed;
@@ -72,7 +72,7 @@ namespace Ocore.desktop.Views
             System.Windows.Input.MouseButtonEventArgs e)
         {
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Inventory.View"))
             {
                 MessageBox.Show(
