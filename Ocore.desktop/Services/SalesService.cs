@@ -133,11 +133,10 @@ namespace Ocore.desktop.Services
                     try
                     {
                         string username;
-                        string role;
 
                         ValidateUserAndPermission(
                             connection, transaction, userId,
-                            out username, out role);
+                            out username);
 
                         if (customerId.HasValue)
                             ValidateCustomer(connection, transaction, customerId.Value);
@@ -1356,13 +1355,26 @@ WHERE Id=@batchId AND ProductId=@productId
         private void ValidateDiscountPermission(
             SQLiteConnection connection,
             SQLiteTransaction transaction,
-            int userId)
+            string role)
         {
-            if (!HasUserPermission(
-                connection, transaction, userId, "Sales.Discount"))
+            if (string.Equals(role, "Manager", StringComparison.OrdinalIgnoreCase))
+                return;
+
+            using (var command = new SQLiteCommand(
+                @"SELECT COUNT(*)
+                  FROM RolePermissions rp
+                  INNER JOIN Roles r ON r.Id = rp.RoleId
+                  INNER JOIN Permissions p ON p.Id = rp.PermissionId
+                  WHERE r.RoleCode = @role
+                    AND p.PermissionCode = 'Sales.Discount'
+                    AND rp.IsAllowed = 1;",
+                connection, transaction))
             {
-                throw new UnauthorizedAccessException(
-                    "ليس لديك صلاحية منح خصم على فاتورة البيع.");
+                command.Parameters.AddWithValue("@role", role);
+
+                if (Convert.ToInt32(command.ExecuteScalar()) == 0)
+                    throw new UnauthorizedAccessException(
+                        "ليس لديك صلاحية منح خصم على فاتورة البيع.");
             }
         }
 
@@ -1405,7 +1417,6 @@ WHERE Id=@batchId AND ProductId=@productId
             {
                 connection.Open();
 
-                string role = GetUserRoleForViewing(connection, userId);
                 ValidateSalesViewPermission(connection, userId);
 
                 var details = new SaleInvoiceDetails();
@@ -1858,7 +1869,6 @@ WHERE Id=@batchId AND ProductId=@productId
             {
                 connection.Open();
 
-                string role = GetUserRoleForViewing(connection, userId);
                 ValidateSalesViewPermission(connection, userId);
 
                 string sql = @"
@@ -1966,14 +1976,78 @@ WHERE Id=@batchId AND ProductId=@productId
             return DateTime.MinValue;
         }
 
-        private string GetUserRoleForViewing(
+        private void ValidateDiscountPermission(
+            SQLiteConnection connection,
+            SQLiteTransaction transaction,
+            int userId)
+        {
+            using (var command = new SQLiteCommand(
+                @"SELECT COUNT(*)
+                  FROM Users u
+                  INNER JOIN Roles r ON r.RoleCode = u.Role
+                  INNER JOIN Permissions p
+                    ON p.PermissionCode = 'Sales.Discount'
+                  LEFT JOIN RolePermissions rp
+                    ON rp.RoleId = r.Id
+                   AND rp.PermissionId = p.Id
+                  LEFT JOIN UserPermissions up
+                    ON up.UserId = u.Id
+                   AND up.PermissionId = p.Id
+                  WHERE u.Id = @userId
+                    AND u.IsActive = 1
+                    AND COALESCE(up.IsAllowed, rp.IsAllowed, 0) = 1;",
+                connection, transaction))
+            {
+                command.Parameters.AddWithValue("@userId", userId);
+
+                if (Convert.ToInt32(command.ExecuteScalar()) == 0)
+                    throw new UnauthorizedAccessException(
+                        "ليس لديك صلاحية منح خصم على فاتورة البيع.");
+            }
+        }
+
+        private void ValidateSalesViewPermission(
             SQLiteConnection connection,
             int userId)
         {
             using (var command = new SQLiteCommand(
-                @"SELECT Role FROM Users
-                  WHERE Id = @id AND IsActive = 1;",
+                @"SELECT COUNT(*)
+                  FROM Users u
+                  INNER JOIN Roles r ON r.RoleCode = u.Role
+                  INNER JOIN Permissions p
+                    ON p.PermissionCode = 'Sales.View'
+                  LEFT JOIN RolePermissions rp
+                    ON rp.RoleId = r.Id
+                   AND rp.PermissionId = p.Id
+                  LEFT JOIN UserPermissions up
+                    ON up.UserId = u.Id
+                   AND up.PermissionId = p.Id
+                  WHERE u.Id = @userId
+                    AND u.IsActive = 1
+                    AND COALESCE(up.IsAllowed, rp.IsAllowed, 0) = 1;",
                 connection))
+            {
+                command.Parameters.AddWithValue("@userId", userId);
+
+                if (Convert.ToInt32(command.ExecuteScalar()) == 0)
+                    throw new UnauthorizedAccessException(
+                        "ليس لديك صلاحية عرض فواتير البيع.");
+            }
+        }
+
+        private void ValidateUserAndPermission(
+            SQLiteConnection connection,
+            SQLiteTransaction transaction,
+            int userId,
+            out string username)
+        {
+            username = null;
+
+            using (var command = new SQLiteCommand(
+                @"SELECT Username
+                  FROM Users
+                  WHERE Id = @id AND IsActive = 1;",
+                connection, transaction))
             {
                 command.Parameters.AddWithValue("@id", userId);
                 object result = command.ExecuteScalar();
@@ -1982,94 +2056,31 @@ WHERE Id=@batchId AND ProductId=@productId
                     throw new UnauthorizedAccessException(
                         "المستخدم غير موجود أو غير نشط.");
 
-                return result.ToString();
+                username = Convert.ToString(result);
             }
-        }
-
-        private void ValidateSalesViewPermission(
-            SQLiteConnection connection,
-            int userId)
-        {
-            if (!HasUserPermission(
-                connection, null, userId, "Sales.View"))
-            {
-                throw new UnauthorizedAccessException(
-                    "ليس لديك صلاحية عرض فواتير البيع.");
-            }
-        }
-
-        private void ValidateUserAndPermission(
-            SQLiteConnection connection,
-            SQLiteTransaction transaction,
-            int userId,
-            out string username,
-            out string role)
-        {
-            username = null;
-            role = null;
 
             using (var command = new SQLiteCommand(
-                @"SELECT Username, Role
-                  FROM Users
-                  WHERE Id = @id AND IsActive = 1;",
+                @"SELECT COUNT(*)
+                  FROM Users u
+                  INNER JOIN Roles r ON r.RoleCode = u.Role
+                  INNER JOIN Permissions p
+                    ON p.PermissionCode = 'Sales.Create'
+                  LEFT JOIN RolePermissions rp
+                    ON rp.RoleId = r.Id
+                   AND rp.PermissionId = p.Id
+                  LEFT JOIN UserPermissions up
+                    ON up.UserId = u.Id
+                   AND up.PermissionId = p.Id
+                  WHERE u.Id = @userId
+                    AND u.IsActive = 1
+                    AND COALESCE(up.IsAllowed, rp.IsAllowed, 0) = 1;",
                 connection, transaction))
             {
-                command.Parameters.AddWithValue("@id", userId);
+                command.Parameters.AddWithValue("@userId", userId);
 
-                using (var reader = command.ExecuteReader())
-                {
-                    if (!reader.Read())
-                        throw new UnauthorizedAccessException(
-                            "المستخدم غير موجود أو غير نشط.");
-
-                    username = reader["Username"].ToString();
-                    role = reader["Role"].ToString();
-                }
-            }
-
-            if (!HasUserPermission(
-                connection, transaction, userId, "Sales.Create"))
-            {
-                throw new UnauthorizedAccessException(
-                    "ليس لديك صلاحية إنشاء فاتورة بيع.");
-            }
-        }
-
-        private bool HasUserPermission(
-            SQLiteConnection connection,
-            SQLiteTransaction transaction,
-            int userId,
-            string permissionCode)
-        {
-            using (var command = new SQLiteCommand(
-                @"SELECT COALESCE(up.IsAllowed, rp.IsAllowed, 0)
-                  FROM Users u
-                  INNER JOIN Roles r
-                      ON r.RoleCode = u.Role
-                  INNER JOIN Permissions p
-                      ON p.PermissionCode = @PermissionCode
-                  LEFT JOIN RolePermissions rp
-                      ON rp.RoleId = r.Id
-                     AND rp.PermissionId = p.Id
-                  LEFT JOIN UserPermissions up
-                      ON up.UserId = u.Id
-                     AND up.PermissionId = p.Id
-                  WHERE u.Id = @UserId
-                    AND u.IsActive = 1
-                  LIMIT 1;",
-                connection,
-                transaction))
-            {
-                command.Parameters.AddWithValue(
-                    "@PermissionCode", permissionCode);
-                command.Parameters.AddWithValue("@UserId", userId);
-
-                object result = command.ExecuteScalar();
-
-                if (result == null || result == DBNull.Value)
-                    return false;
-
-                return Convert.ToInt32(result) == 1;
+                if (Convert.ToInt32(command.ExecuteScalar()) == 0)
+                    throw new UnauthorizedAccessException(
+                        "ليس لديك صلاحية إنشاء فاتورة بيع.");
             }
         }
 
