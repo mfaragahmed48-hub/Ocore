@@ -37,11 +37,15 @@ namespace Ocore.desktop.Services
             this.projectUrl = projectUrl.TrimEnd('/');
             this.publishableKey = publishableKey.Trim();
 
+            string projectFolder = GetProjectFolderName(
+                this.projectUrl);
+
             sessionDirectory = Path.Combine(
                 Environment.GetFolderPath(
                     Environment.SpecialFolder.LocalApplicationData),
                 "Ocore",
-                "Supabase");
+                "Supabase",
+                projectFolder);
 
             sessionFile = Path.Combine(
                 sessionDirectory,
@@ -50,6 +54,47 @@ namespace Ocore.desktop.Services
             pendingPkceFile = Path.Combine(
                 sessionDirectory,
                 "pending-pkce.bin");
+        }
+
+        // إنشاء مجلد مستقل لكل مشروع Supabase.
+        // يعتمد على عنوان المشروع وليس المفتاح حتى يمكن تغيير المفتاح
+        // دون فقدان جلسة الحساب الخاصة بالمشروع نفسه.
+        private static string GetProjectFolderName(string url)
+        {
+            Uri uri;
+
+            if (!Uri.TryCreate(
+                url,
+                UriKind.Absolute,
+                out uri) ||
+                uri.Scheme != Uri.UriSchemeHttps ||
+                string.IsNullOrWhiteSpace(uri.Host))
+            {
+                throw new ArgumentException(
+                    "Supabase project URL is invalid.");
+            }
+
+            string normalizedUrl =
+                uri.GetLeftPart(UriPartial.Authority)
+                   .TrimEnd('/')
+                   .ToLowerInvariant();
+
+            byte[] input = Encoding.UTF8.GetBytes(normalizedUrl);
+            byte[] hash;
+
+            using (SHA256 sha256 = SHA256.Create())
+            {
+                hash = sha256.ComputeHash(input);
+            }
+
+            var builder = new StringBuilder(hash.Length * 2);
+
+            foreach (byte value in hash)
+            {
+                builder.Append(value.ToString("x2"));
+            }
+
+            return builder.ToString();
         }
 
         private static HttpClient CreateHttpClient()
@@ -656,7 +701,6 @@ namespace Ocore.desktop.Services
                     "كلمة المرور مطلوبة.");
         }
 
-        // الإصلاح: استخدام النوع الفعلي للكائن بدل object.
         private static byte[] Serialize<T>(T value)
         {
             if (value == null)
