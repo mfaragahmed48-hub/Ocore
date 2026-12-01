@@ -1352,32 +1352,6 @@ WHERE Id=@batchId AND ProductId=@productId
             return Math.Round(value, 2, MidpointRounding.AwayFromZero);
         }
 
-        private void ValidateDiscountPermission(
-            SQLiteConnection connection,
-            SQLiteTransaction transaction,
-            string role)
-        {
-            if (string.Equals(role, "Manager", StringComparison.OrdinalIgnoreCase))
-                return;
-
-            using (var command = new SQLiteCommand(
-                @"SELECT COUNT(*)
-                  FROM RolePermissions rp
-                  INNER JOIN Roles r ON r.Id = rp.RoleId
-                  INNER JOIN Permissions p ON p.Id = rp.PermissionId
-                  WHERE r.RoleCode = @role
-                    AND p.PermissionCode = 'Sales.Discount'
-                    AND rp.IsAllowed = 1;",
-                connection, transaction))
-            {
-                command.Parameters.AddWithValue("@role", role);
-
-                if (Convert.ToInt32(command.ExecuteScalar()) == 0)
-                    throw new UnauthorizedAccessException(
-                        "ليس لديك صلاحية منح خصم على فاتورة البيع.");
-            }
-        }
-
         private void ValidateCustomer(
             SQLiteConnection connection,
             SQLiteTransaction transaction,
