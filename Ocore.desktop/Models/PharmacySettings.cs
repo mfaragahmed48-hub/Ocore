@@ -21,6 +21,9 @@ namespace Ocore.desktop.Models
 
         public string UpdatedAt { get; set; }
 
+        // رسوم التوصيل الافتراضية التي يحددها مدير الصيدلية.
+        public double DefaultDeliveryFee { get; set; }
+
         // Tax Settings
         public string VatRegistrationStatus { get; set; }
 
@@ -51,6 +54,7 @@ namespace Ocore.desktop.Models
             ManagerName = string.Empty;
             LogoPath = string.Empty;
             UpdatedAt = string.Empty;
+            DefaultDeliveryFee = 0;
 
             VatRegistrationStatus = "Unknown";
             TaxInvoiceEnabled = false;

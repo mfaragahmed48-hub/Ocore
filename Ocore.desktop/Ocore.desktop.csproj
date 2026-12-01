@@ -317,6 +317,9 @@
     <Compile Include="Views\SaleInvoiceDetailsWindow.xaml.cs">
       <DependentUpon>SaleInvoiceDetailsWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Views\DeliveryReceiptPreviewWindow.xaml.cs">
+      <DependentUpon>DeliveryReceiptPreviewWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Views\SalesInvoicesWindow.xaml.cs">
       <DependentUpon>SalesInvoicesWindow.xaml</DependentUpon>
     </Compile>
@@ -487,6 +490,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Views\SaleInvoiceDetailsWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Views\DeliveryReceiptPreviewWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

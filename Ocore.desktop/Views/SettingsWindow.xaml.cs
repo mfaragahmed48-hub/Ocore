@@ -118,6 +118,9 @@ LIMIT 1;";
                 ManagerNameTextBox.Text =
                     settings.ManagerName;
 
+                DefaultDeliveryFeeTextBox.Text =
+                    settings.DefaultDeliveryFee.ToString("0.##", System.Globalization.CultureInfo.CurrentCulture);
+
                 selectedLogoPath =
                     settings.LogoPath ?? "";
 
@@ -231,6 +234,26 @@ LIMIT 1;";
 
                 settings.ManagerName =
                     ManagerNameTextBox.Text;
+
+                double defaultDeliveryFee;
+                if (!double.TryParse(
+                    DefaultDeliveryFeeTextBox.Text,
+                    System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.CurrentCulture,
+                    out defaultDeliveryFee) ||
+                    double.IsNaN(defaultDeliveryFee) ||
+                    double.IsInfinity(defaultDeliveryFee) ||
+                    defaultDeliveryFee < 0)
+                {
+                    MessageBox.Show(
+                        "أدخل رسوم توصيل صحيحة (صفر أو أكثر).",
+                        "إعدادات التوصيل",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    DefaultDeliveryFeeTextBox.Focus();
+                    return;
+                }
+                settings.DefaultDeliveryFee = defaultDeliveryFee;
 
                 settings.LogoPath =
                     selectedLogoPath;

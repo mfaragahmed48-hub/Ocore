@@ -458,6 +458,8 @@ VALUES (1);
 
             // ترقيات قاعدة البيانات دون حذف البيانات القديمة
             EnsurePharmacyThermalPrinterColumns(connection);
+            EnsurePharmacyDefaultDeliveryFeeColumn(connection);
+            EnsureSalesInvoiceDeliveriesTable(connection);
 
             // إنشاء جداول إعدادات الطباعة القديمة مع الحفاظ عليها
             EnsurePrintingProfilesTables(connection);
@@ -502,6 +504,49 @@ VALUES (1);
             EnsureCustomerAccountTransactionColumns(connection);
 
             InitializeDefaultRoles(connection);
+        }
+
+        // حفظ بيانات التوصيل بشكل مستقل عن الفواتير العادية.
+        private static void EnsureSalesInvoiceDeliveriesTable(SQLiteConnection connection)
+        {
+            string sql = @"
+CREATE TABLE IF NOT EXISTS SalesInvoiceDeliveries (
+    InvoiceId INTEGER PRIMARY KEY,
+    CustomerName TEXT NOT NULL DEFAULT '',
+    Phone TEXT NOT NULL DEFAULT '',
+    Address TEXT NOT NULL DEFAULT '',
+    DeliveryFee REAL NOT NULL DEFAULT 0,
+    CreatedAt TEXT NOT NULL DEFAULT '',
+    FOREIGN KEY (InvoiceId) REFERENCES SalesInvoices(Id) ON DELETE CASCADE
+);
+";
+            using (var command = new SQLiteCommand(sql, connection))
+                command.ExecuteNonQuery();
+        }
+
+        // إضافة رسوم التوصيل الافتراضية مع الحفاظ على بيانات الصيدليات القديمة.
+        private static void EnsurePharmacyDefaultDeliveryFeeColumn(
+            SQLiteConnection connection)
+        {
+            var existingColumns = new List<string>();
+
+            using (var command = new SQLiteCommand(
+                "PRAGMA table_info(PharmacySettings);", connection))
+            using (var reader = command.ExecuteReader())
+            {
+                while (reader.Read())
+                    existingColumns.Add(reader["name"].ToString());
+            }
+
+            if (!ContainsColumn(existingColumns, "DefaultDeliveryFee"))
+            {
+                using (var command = new SQLiteCommand(
+                    "ALTER TABLE PharmacySettings ADD COLUMN DefaultDeliveryFee REAL NOT NULL DEFAULT 0;",
+                    connection))
+                {
+                    command.ExecuteNonQuery();
+                }
+            }
         }
 
         // إضافة إعدادات الطابعة الحرارية مع الحفاظ على الإعدادات القديمة.

@@ -104,7 +104,16 @@
                              Margin="0,0,0,18"
                              ToolTip="أدخل رقم الهاتف"/>
 
-                    
+
+                    <TextBlock Text="رسوم التوصيل الافتراضية"
+                               Style="{StaticResource FieldLabel}"/>
+
+                    <TextBox x:Name="DefaultDeliveryFeeTextBox"
+                             Style="{StaticResource InputBox}"
+                             Margin="0,0,0,18"
+                             Text="0"
+                             ToolTip="تضاف تلقائيًا عند اختيار التوصيل ويمكن تعديلها داخل الفاتورة"/>
+
                     <TextBlock Text="اسم المسؤول"
                                Style="{StaticResource FieldLabel}"/>
 
@@ -231,7 +240,7 @@
 
                     </Border>
 
-                    
+
                     <Border Background="#FFF1F2"
                             BorderBrush="#FECACA"
                             BorderThickness="1"

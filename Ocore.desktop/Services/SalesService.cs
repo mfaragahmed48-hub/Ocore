@@ -60,7 +60,11 @@ namespace Ocore.desktop.Services
             double cardAmount = -1,
             string cardReference = "",
             double cashAmount = -1,
-            double instaPayAmount = -1)
+            double instaPayAmount = -1,
+            bool isDelivery = false,
+            double deliveryFee = 0,
+            string deliveryPhone = "",
+            string deliveryAddress = "")
         {
             if (items == null || items.Count == 0)
                 throw new InvalidOperationException("الفاتورة لا تحتوي على أصناف.");
@@ -116,6 +120,15 @@ namespace Ocore.desktop.Services
                 cardAmount >= 0 && !explicitPaymentSplit;
 
             cardReference = (cardReference ?? string.Empty).Trim();
+            deliveryPhone = (deliveryPhone ?? string.Empty).Trim();
+            deliveryAddress = (deliveryAddress ?? string.Empty).Trim();
+
+            if (double.IsNaN(deliveryFee) || double.IsInfinity(deliveryFee) || deliveryFee < 0)
+                throw new InvalidOperationException("رسوم التوصيل غير صحيحة.");
+            if (!isDelivery)
+                deliveryFee = 0;
+            else if (!customerId.HasValue || string.IsNullOrWhiteSpace(deliveryPhone) || string.IsNullOrWhiteSpace(deliveryAddress))
+                throw new InvalidOperationException("بيانات العميل والهاتف والعنوان مطلوبة لفاتورة التوصيل.");
 
             using (var connection = new SQLiteConnection(connectionString))
             {
@@ -486,7 +499,7 @@ namespace Ocore.desktop.Services
                         double discountAmount =
                             FromMoneyCents(totalDiscountCents);
 
-                        double netTotal = RoundMoney(subtotal - discountAmount);
+                        double netTotal = RoundMoney(subtotal - discountAmount + deliveryFee);
                         double cashPaymentAmount = 0;
                         double cardPaymentAmount = 0;
                         double instaPayPaymentAmount = 0;
@@ -737,6 +750,35 @@ TaxStatus = 'Legacy'
 
                             command.Parameters.AddWithValue("@id", invoiceId);
                             command.ExecuteNonQuery();
+                        }
+
+                        if (isDelivery)
+                        {
+                            string deliveryCustomerName;
+                            using (var customerCommand = new SQLiteCommand(
+                                "SELECT Name FROM Customers WHERE Id = @customerId AND IsActive = 1 LIMIT 1;",
+                                connection, transaction))
+                            {
+                                customerCommand.Parameters.AddWithValue("@customerId", customerId.Value);
+                                deliveryCustomerName = Convert.ToString(customerCommand.ExecuteScalar());
+                            }
+                            if (string.IsNullOrWhiteSpace(deliveryCustomerName))
+                                throw new InvalidOperationException("تعذر قراءة اسم عميل التوصيل.");
+
+                            using (var deliveryCommand = new SQLiteCommand(
+                                @"INSERT INTO SalesInvoiceDeliveries
+                                  (InvoiceId, CustomerName, Phone, Address, DeliveryFee, CreatedAt)
+                                  VALUES (@invoiceId, @customerName, @phone, @address, @fee, @createdAt);",
+                                connection, transaction))
+                            {
+                                deliveryCommand.Parameters.AddWithValue("@invoiceId", invoiceId);
+                                deliveryCommand.Parameters.AddWithValue("@customerName", deliveryCustomerName);
+                                deliveryCommand.Parameters.AddWithValue("@phone", deliveryPhone);
+                                deliveryCommand.Parameters.AddWithValue("@address", deliveryAddress);
+                                deliveryCommand.Parameters.AddWithValue("@fee", deliveryFee);
+                                deliveryCommand.Parameters.AddWithValue("@createdAt", createdAt);
+                                deliveryCommand.ExecuteNonQuery();
+                            }
                         }
 
                         if (explicitPaymentSplit)
@@ -1420,10 +1462,16 @@ WHERE Id=@batchId AND ProductId=@productId
                   si.TaxTotal,
                   si.TaxStatus,
                   u.FullName,
-                  COALESCE(c.Name, '') AS CustomerName
+                  COALESCE(c.Name, '') AS CustomerName,
+                  CASE WHEN d.InvoiceId IS NULL THEN 0 ELSE 1 END AS IsDelivery,
+                  COALESCE(d.DeliveryFee, 0) AS DeliveryFee,
+                  COALESCE(d.CustomerName, '') AS DeliveryCustomerName,
+                  COALESCE(d.Phone, '') AS DeliveryPhone,
+                  COALESCE(d.Address, '') AS DeliveryAddress
               FROM SalesInvoices si
               INNER JOIN Users u ON u.Id = si.UserId
               LEFT JOIN Customers c ON c.Id = si.CustomerId
+              LEFT JOIN SalesInvoiceDeliveries d ON d.InvoiceId = si.Id
               WHERE si.InvoiceNumber = @number
               LIMIT 1;",
                     connection))
@@ -1441,6 +1489,11 @@ WHERE Id=@batchId AND ProductId=@productId
                         details.Status = reader["Status"].ToString();
                         details.EmployeeName = reader["FullName"].ToString();
                         details.CustomerName = reader["CustomerName"].ToString();
+                        details.IsDelivery = Convert.ToInt32(reader["IsDelivery"]) == 1;
+                        details.DeliveryFee = ReadDouble(reader["DeliveryFee"], 0);
+                        details.DeliveryCustomerName = reader["DeliveryCustomerName"].ToString();
+                        details.DeliveryPhone = reader["DeliveryPhone"].ToString();
+                        details.DeliveryAddress = reader["DeliveryAddress"].ToString();
 
                         details.Subtotal =
                             ReadDouble(reader["Subtotal"], details.Total);

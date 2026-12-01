@@ -289,6 +289,23 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
+                        <TextBlock Text="رسوم التوصيل:"
+                                   x:Name="DeliveryFeeLabel"
+                                   Foreground="#64736F"
+                                   Visibility="Collapsed"/>
+                        <TextBlock x:Name="DeliveryFeeText"
+                                   Grid.Column="1"
+                                   Text="0.00"
+                                   FontWeight="Bold"
+                                   Visibility="Collapsed"/>
+                    </Grid>
+
+                    <Grid Margin="0,2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
                         <TextBlock Text="إجمالي الخصومات:"
                                    Foreground="#64736F"/>
                         <TextBlock x:Name="DiscountAmountText"
@@ -374,6 +391,18 @@
                             FontWeight="Bold"
                             BorderThickness="0"
                             Click="PrinterSettingsButton_Click"/>
+
+                    <Button x:Name="PrintDeliveryReceiptButton"
+                            Content="🛵 إيصال التوصيل"
+                            Width="155"
+                            Height="38"
+                            Margin="5"
+                            Background="#315A78"
+                            Foreground="White"
+                            FontWeight="Bold"
+                            BorderThickness="0"
+                            Visibility="Collapsed"
+                            Click="PrintDeliveryReceiptButton_Click"/>
 
                     <Button Content="🖨 طباعة الفاتورة"
                             Width="160"

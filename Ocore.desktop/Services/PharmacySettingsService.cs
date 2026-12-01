@@ -81,6 +81,7 @@ namespace Ocore.desktop.Services
                     ManagerName,
                     LogoPath,
                     UpdatedAt,
+                    DefaultDeliveryFee,
 
                     VatRegistrationStatus,
                     TaxInvoiceEnabled,
@@ -112,6 +113,7 @@ namespace Ocore.desktop.Services
                         ManagerName = Convert.ToString(reader["ManagerName"]),
                         LogoPath = Convert.ToString(reader["LogoPath"]),
                         UpdatedAt = Convert.ToString(reader["UpdatedAt"]),
+                        DefaultDeliveryFee = ReadNonNegativeMoney(reader["DefaultDeliveryFee"]),
 
                         VatRegistrationStatus =
                             Convert.ToString(reader["VatRegistrationStatus"]),
@@ -144,6 +146,17 @@ namespace Ocore.desktop.Services
             }
 
             return new PharmacySettings();
+        }
+
+        private static double ReadNonNegativeMoney(object value)
+        {
+            if (value == null || value == DBNull.Value)
+                return 0;
+
+            double result = Convert.ToDouble(value);
+            return double.IsNaN(result) || double.IsInfinity(result) || result < 0
+                ? 0
+                : result;
         }
 
         // حفظ إعدادات الصيدلية وإعدادات الضرائب والطابعة
@@ -186,6 +199,13 @@ namespace Ocore.desktop.Services
             if (string.IsNullOrWhiteSpace(settings.PharmacyName))
                 throw new ArgumentException("اسم الصيدلية مطلوب.");
 
+            if (double.IsNaN(settings.DefaultDeliveryFee) ||
+                double.IsInfinity(settings.DefaultDeliveryFee) ||
+                settings.DefaultDeliveryFee < 0)
+            {
+                throw new ArgumentException("رسوم التوصيل الافتراضية يجب أن تكون صفرًا أو أكثر.");
+            }
+
             ValidateThermalSettings(settings);
 
             using (var connection = databaseManager.GetConnection())
@@ -220,6 +240,7 @@ namespace Ocore.desktop.Services
                                 ManagerName = @ManagerName,
                                 LogoPath = @LogoPath,
                                 UpdatedAt = @UpdatedAt,
+                                DefaultDeliveryFee = @DefaultDeliveryFee,
 
                                 VatRegistrationStatus = @VatRegistrationStatus,
                                 TaxInvoiceEnabled = @TaxInvoiceEnabled,
@@ -254,6 +275,9 @@ namespace Ocore.desktop.Services
 
                             command.Parameters.AddWithValue(
                                 "@LogoPath", settings.LogoPath);
+
+                            command.Parameters.AddWithValue(
+                                "@DefaultDeliveryFee", settings.DefaultDeliveryFee);
 
                             command.Parameters.AddWithValue(
                                 "@UpdatedAt",

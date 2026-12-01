@@ -46,7 +46,12 @@ namespace Ocore.desktop.Views
 
             // عند طلب الطباعة من شاشة المبيعات، افتح معاينة الريسيت تلقائيًا بعد تحميل الفاتورة والإعدادات.
             if (autoPrintReceipt && currentInvoice != null)
-                OpenThermalPreview();
+            {
+                if (currentInvoice.IsDelivery)
+                    OpenDeliveryReceiptPreview();
+                else
+                    OpenThermalPreview();
+            }
         }
 
         private void LoadInvoiceDetails()
@@ -96,6 +101,14 @@ namespace Ocore.desktop.Views
 
                 DiscountAmountText.Text =
                     FormatNumber(currentInvoice.DiscountAmount);
+
+                if (currentInvoice.IsDelivery)
+                {
+                    DeliveryFeeLabel.Visibility = Visibility.Visible;
+                    DeliveryFeeText.Visibility = Visibility.Visible;
+                    DeliveryFeeText.Text = FormatNumber(currentInvoice.DeliveryFee);
+                    PrintDeliveryReceiptButton.Visibility = Visibility.Visible;
+                }
 
                 NetTotalText.Text = FormatNumber(netTotal);
 
@@ -180,6 +193,28 @@ namespace Ocore.desktop.Views
             catch (Exception ex)
             {
                 Ocore.desktop.ErrorDialog.Show("فتح إعدادات الطابعات", ex);
+            }
+        }
+
+        private void PrintDeliveryReceiptButton_Click(object sender, RoutedEventArgs e)
+        {
+            OpenDeliveryReceiptPreview();
+        }
+
+        private void OpenDeliveryReceiptPreview()
+        {
+            if (currentInvoice == null || !currentInvoice.IsDelivery || pharmacySettings == null)
+                return;
+
+            try
+            {
+                var window = new DeliveryReceiptPreviewWindow(currentInvoice, pharmacySettings);
+                window.Owner = this;
+                window.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                Ocore.desktop.ErrorDialog.Show("فتح إيصال التوصيل", ex);
             }
         }
 

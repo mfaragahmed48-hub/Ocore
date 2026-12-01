@@ -53,6 +53,12 @@ namespace Ocore.desktop.Models
 
         public string PaymentStatus { get; set; }
 
+        public bool IsDelivery { get; set; }
+        public double DeliveryFee { get; set; }
+        public string DeliveryCustomerName { get; set; }
+        public string DeliveryPhone { get; set; }
+        public string DeliveryAddress { get; set; }
+
         // التوافق مع الفواتير القديمة
         public double Total { get; set; }
 
@@ -69,6 +75,9 @@ namespace Ocore.desktop.Models
             DiscountType = string.Empty;
             TaxStatus = string.Empty;
             PaymentStatus = string.Empty;
+            DeliveryCustomerName = string.Empty;
+            DeliveryPhone = string.Empty;
+            DeliveryAddress = string.Empty;
 
             Items = new List<SaleInvoiceItem>();
             Payments = new List<SaleInvoicePaymentDetails>();
