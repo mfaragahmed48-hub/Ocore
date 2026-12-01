@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Threading;
 using System.Windows;
+using Microsoft.Win32;
 using Ocore.desktop.Services;
 
 namespace Ocore.desktop.Views
@@ -26,7 +27,9 @@ namespace Ocore.desktop.Views
 
                 ConnectionStatusText.Text = connected
                     ? "حساب Google Drive مربوط بهذا البرنامج."
-                    : "لم يتم ربط حساب Google Drive حتى الآن.";
+                    : oauthService.HasClientCredentials
+                        ? "تم إعداد بيانات اعتماد Google محليًا. لم يتم ربط الحساب بعد."
+                        : "لم يتم استيراد ملف بيانات اعتماد Google ولم يتم ربط الحساب بعد.";
 
                 ConnectionStatusText.Foreground = connected
                     ? System.Windows.Media.Brushes.DarkGreen
@@ -40,6 +43,47 @@ namespace Ocore.desktop.Views
                     "تعذر قراءة بيانات الاتصال المحفوظة: " + ex.Message;
 
                 DisconnectButton.IsEnabled = false;
+            }
+        }
+
+        private void ImportCredentialsButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "اختر ملف بيانات اعتماد Google Desktop",
+                Filter = "Google OAuth JSON (*.json)|*.json|All files (*.*)|*.*",
+                CheckFileExists = true,
+                Multiselect = false
+            };
+
+            if (dialog.ShowDialog(this) != true)
+                return;
+
+            try
+            {
+                oauthService.ImportClientCredentials(dialog.FileName);
+
+                OperationStatusText.Text =
+                    "تم التحقق من ملف Google وحفظ بيانات الاعتماد مشفرة محليًا على هذا الجهاز.";
+
+                MessageBox.Show(
+                    "تم إعداد بيانات اعتماد Google بنجاح. يمكنك الآن ربط الحساب.",
+                    "O CORE",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+
+                RefreshConnectionStatus();
+            }
+            catch (Exception ex)
+            {
+                OperationStatusText.Text =
+                    "تعذر استيراد ملف Google: " + ex.Message;
+
+                Ocore.desktop.ErrorDialog.Show(
+                    "إعداد بيانات اعتماد Google",
+                    ex);
             }
         }
 
@@ -138,6 +182,7 @@ namespace Ocore.desktop.Views
 
         private void SetBusy(bool busy)
         {
+            ImportCredentialsButton.IsEnabled = !busy;
             ConnectButton.IsEnabled = !busy;
             DisconnectButton.IsEnabled =
                 !busy && oauthService.IsConnected;
