@@ -278,9 +278,12 @@ namespace Ocore.desktop.Services
                     : invoice.InvoiceNumber.Trim();
 
             string customerName =
-                string.IsNullOrWhiteSpace(invoice.CustomerName)
-                    ? "عميل نقدي"
-                    : invoice.CustomerName.Trim();
+                invoice.IsDelivery &&
+                !string.IsNullOrWhiteSpace(invoice.DeliveryCustomerName)
+                    ? invoice.DeliveryCustomerName.Trim()
+                    : string.IsNullOrWhiteSpace(invoice.CustomerName)
+                        ? "عميل نقدي"
+                        : invoice.CustomerName.Trim();
 
             // رقم الفاتورة في أقصى اليمين والعميل بجواره في نفس الصف.
             AddInvoiceInfoRow(
@@ -295,6 +298,15 @@ namespace Ocore.desktop.Services
                         culture);
 
             AddLabelValue("التاريخ", dateText);
+
+            if (invoice.IsDelivery)
+            {
+                if (!string.IsNullOrWhiteSpace(invoice.DeliveryPhone))
+                    AddLabelValue("هاتف العميل", invoice.DeliveryPhone.Trim());
+
+                if (!string.IsNullOrWhiteSpace(invoice.DeliveryAddress))
+                    AddLabelValue("عنوان التوصيل", invoice.DeliveryAddress.Trim());
+            }
 
             AddHorizontalRule();
         }
@@ -550,6 +562,13 @@ namespace Ocore.desktop.Services
             AddSummaryRow(
                 "ض.ق.م: -",
                 "الخصم: " + FormatNumber(invoice.DiscountAmount));
+
+            if (invoice.IsDelivery)
+            {
+                AddLabelValue(
+                    "رسوم التوصيل",
+                    FormatNumber(invoice.DeliveryFee));
+            }
 
             AddHorizontalRule();
 

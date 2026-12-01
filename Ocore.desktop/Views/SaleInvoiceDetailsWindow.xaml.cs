@@ -47,10 +47,8 @@ namespace Ocore.desktop.Views
             // عند طلب الطباعة من شاشة المبيعات، افتح معاينة الريسيت تلقائيًا بعد تحميل الفاتورة والإعدادات.
             if (autoPrintReceipt && currentInvoice != null)
             {
-                if (currentInvoice.IsDelivery)
-                    OpenDeliveryReceiptPreview();
-                else
-                    OpenThermalPreview();
+                // البيع والدليفري يستخدمان نفس معاينة ومحرك طباعة إيصال الكاشير.
+                OpenThermalPreview();
             }
         }
 
@@ -203,19 +201,8 @@ namespace Ocore.desktop.Views
 
         private void OpenDeliveryReceiptPreview()
         {
-            if (currentInvoice == null || !currentInvoice.IsDelivery || pharmacySettings == null)
-                return;
-
-            try
-            {
-                var window = new DeliveryReceiptPreviewWindow(currentInvoice, pharmacySettings);
-                window.Owner = this;
-                window.ShowDialog();
-            }
-            catch (Exception ex)
-            {
-                Ocore.desktop.ErrorDialog.Show("فتح إيصال التوصيل", ex);
-            }
+            // الاحتفاظ بالزر القديم للتوافق، مع توجيهه إلى نفس معاينة إيصال المبيعات.
+            OpenThermalPreview();
         }
 
         // فتح معاينة فاتورة البيع.

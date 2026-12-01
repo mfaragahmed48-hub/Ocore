@@ -674,18 +674,34 @@ namespace Ocore.desktop.Views
             if (customersView == null)
                 return;
 
-            // لا نعتبر النص الذي يظهر بعد اختيار عميل عملية بحث جديدة.
-            if (CustomerComboBox.SelectedItem is Customer)
-                return;
+            // نتجاهل فقط حدث النص الناتج عن اختيار العميل نفسه.
+            // أما إذا بدأ المستخدم في كتابة بحث جديد، فنلغي الاختيار السابق
+            // ونحتفظ بالنص المكتوب حتى يتم تحديث نتائج البحث فورًا.
+            string searchText = CustomerComboBox.Text ?? string.Empty;
+            Customer selectedCustomer = CustomerComboBox.SelectedItem as Customer;
 
-            // عند كتابة بحث جديد، نتأكد من عدم الاحتفاظ بعميل سابق.
+            if (selectedCustomer != null &&
+                string.Equals(
+                    searchText,
+                    selectedCustomer.Name ?? string.Empty,
+                    StringComparison.CurrentCulture))
+            {
+                return;
+            }
+
             if (CustomerComboBox.SelectedIndex != -1)
             {
                 isUpdatingCustomerSearch = true;
 
-                CustomerComboBox.SelectedIndex = -1;
-
-                isUpdatingCustomerSearch = false;
+                try
+                {
+                    CustomerComboBox.SelectedIndex = -1;
+                    CustomerComboBox.Text = searchText;
+                }
+                finally
+                {
+                    isUpdatingCustomerSearch = false;
+                }
             }
 
             customersView.Refresh();
