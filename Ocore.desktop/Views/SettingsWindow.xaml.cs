@@ -2,6 +2,8 @@
 using System;
 using System.IO;
 using System.Data.SQLite;
+using System.Configuration;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
@@ -16,8 +18,10 @@ namespace Ocore.desktop.Views
         private readonly int currentUserId;
         private readonly PharmacySettingsService settingsService;
         private readonly DatabaseManager databaseManager;
+        private readonly SupabaseAuthService cloudAuthService;
 
         private string selectedLogoPath = "";
+        private bool cloudOperationInProgress;
 
         public SettingsWindow(int userId)
         {
@@ -28,9 +32,24 @@ namespace Ocore.desktop.Views
             settingsService = new PharmacySettingsService();
             databaseManager = new DatabaseManager();
 
+            string supabaseUrl =
+                ConfigurationManager.AppSettings["SupabaseUrl"];
+
+            string publishableKey =
+                ConfigurationManager.AppSettings["SupabasePublishableKey"];
+
+            if (!string.IsNullOrWhiteSpace(supabaseUrl) &&
+                !string.IsNullOrWhiteSpace(publishableKey))
+            {
+                cloudAuthService = new SupabaseAuthService(
+                    supabaseUrl,
+                    publishableKey);
+            }
+
             LoadSettings();
             ConfigureClearButton();
             ConfigureDrugCatalogImportButton();
+            LoadCloudAccountStatus();
         }
 
         // التحقق من أن المستخدم مدير النظام وحسابه نشط
@@ -119,7 +138,9 @@ LIMIT 1;";
                     settings.ManagerName;
 
                 DefaultDeliveryFeeTextBox.Text =
-                    settings.DefaultDeliveryFee.ToString("0.##", System.Globalization.CultureInfo.CurrentCulture);
+                    settings.DefaultDeliveryFee.ToString(
+                        "0.##",
+                        System.Globalization.CultureInfo.CurrentCulture);
 
                 selectedLogoPath =
                     settings.LogoPath ?? "";
@@ -236,6 +257,7 @@ LIMIT 1;";
                     ManagerNameTextBox.Text;
 
                 double defaultDeliveryFee;
+
                 if (!double.TryParse(
                     DefaultDeliveryFeeTextBox.Text,
                     System.Globalization.NumberStyles.Number,
@@ -250,9 +272,11 @@ LIMIT 1;";
                         "إعدادات التوصيل",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
+
                     DefaultDeliveryFeeTextBox.Focus();
                     return;
                 }
+
                 settings.DefaultDeliveryFee = defaultDeliveryFee;
 
                 settings.LogoPath =
@@ -291,7 +315,6 @@ LIMIT 1;";
         {
             try
             {
-                // إعادة التحقق من صلاحية المدير
                 if (!IsCurrentUserManager())
                 {
                     MessageBox.Show(
@@ -331,6 +354,7 @@ LIMIT 1;";
                     return;
 
                 ImportDrugCatalogButton.IsEnabled = false;
+
                 DrugCatalogImportStatusText.Text =
                     "جارٍ قراءة الملف واستيراد بيانات الأدوية...";
 
@@ -381,6 +405,286 @@ LIMIT 1;";
             }
         }
 
+        // تحميل حالة الحساب السحابي
+        private void LoadCloudAccountStatus()
+        {
+            if (cloudAuthService == null)
+            {
+                CloudAccountStatusText.Text =
+                    "إعدادات الاتصال السحابي غير مكتملة.";
+
+                CloudSignUpButton.IsEnabled = false;
+                CloudSignInButton.IsEnabled = false;
+                CloudSignOutButton.IsEnabled = false;
+                return;
+            }
+
+            SupabaseOwnerSession session =
+                cloudAuthService.LoadSession();
+
+            if (session == null)
+            {
+                CloudAccountStatusText.Text =
+                    "لا يوجد حساب سحابي مسجل على هذا الجهاز.";
+
+                CloudSignUpButton.Visibility = Visibility.Visible;
+                CloudSignInButton.Visibility = Visibility.Visible;
+                CloudSignOutButton.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                CloudAccountStatusText.Text =
+                    "الحساب السحابي متصل.\n" +
+                    "البريد الإلكتروني: " +
+                    (session.email ?? "غير متاح");
+
+                CloudSignUpButton.Visibility = Visibility.Collapsed;
+                CloudSignInButton.Visibility = Visibility.Collapsed;
+                CloudSignOutButton.Visibility = Visibility.Visible;
+
+                if (!string.IsNullOrWhiteSpace(session.email))
+                    CloudEmailTextBox.Text = session.email;
+            }
+        }
+
+        // التحقق من صلاحية المدير قبل عمليات الحساب السحابي
+        private bool CanManageCloudAccount()
+        {
+            if (!IsCurrentUserManager())
+            {
+                MessageBox.Show(
+                    "إدارة الحساب السحابي متاحة لمدير النظام فقط.",
+                    "صلاحيات غير كافية",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+
+                return false;
+            }
+
+            if (cloudAuthService == null)
+            {
+                MessageBox.Show(
+                    "إعدادات Supabase غير مكتملة في ملف App.config.",
+                    "إعدادات الحساب السحابي",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+
+                return false;
+            }
+
+            return true;
+        }
+
+        // منع تنفيذ أكثر من عملية سحابية في نفس الوقت
+        private void SetCloudOperationState(bool isBusy)
+        {
+            cloudOperationInProgress = isBusy;
+
+            CloudEmailTextBox.IsEnabled = !isBusy;
+            CloudPasswordBox.IsEnabled = !isBusy;
+
+            CloudSignUpButton.IsEnabled = !isBusy;
+            CloudSignInButton.IsEnabled = !isBusy;
+            CloudSignOutButton.IsEnabled = !isBusy;
+
+            if (isBusy)
+            {
+                CloudAccountMessageText.Text =
+                    "جارٍ تنفيذ العملية، يرجى الانتظار...";
+
+                CloudAccountMessageText.Foreground =
+                    System.Windows.Media.Brushes.DarkBlue;
+            }
+        }
+
+        // إنشاء حساب سحابي جديد
+        private async void CloudSignUpButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (cloudOperationInProgress ||
+                !CanManageCloudAccount())
+                return;
+
+            string email = CloudEmailTextBox.Text.Trim();
+            string password = CloudPasswordBox.Password;
+
+            if (string.IsNullOrWhiteSpace(email) ||
+                string.IsNullOrWhiteSpace(password))
+            {
+                MessageBox.Show(
+                    "أدخل البريد الإلكتروني وكلمة المرور.",
+                    "بيانات الحساب",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+
+                return;
+            }
+
+            if (password.Length < 10)
+            {
+                MessageBox.Show(
+                    "يجب أن تتكون كلمة المرور من 10 أحرف على الأقل.",
+                    "كلمة المرور",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+
+                return;
+            }
+
+            try
+            {
+                SetCloudOperationState(true);
+
+                SupabaseAuthResult result =
+                    await cloudAuthService.SignUpAsync(
+                        email,
+                        password);
+
+                SupabaseOwnerSession session =
+                    cloudAuthService.LoadSession();
+
+                if (session != null)
+                {
+                    CloudAccountMessageText.Text =
+                        "تم إنشاء الحساب السحابي وتسجيل الدخول بنجاح.";
+
+                    CloudAccountMessageText.Foreground =
+                        System.Windows.Media.Brushes.DarkGreen;
+
+                    LoadCloudAccountStatus();
+                }
+                else
+                {
+                    CloudAccountMessageText.Text =
+                        "تم إرسال رسالة تأكيد إلى بريدك الإلكتروني.\n" +
+                        "افتح الرسالة واضغط رابط التأكيد لإكمال التسجيل وربط الحساب بالبرنامج.";
+
+                    CloudAccountMessageText.Foreground =
+                        System.Windows.Media.Brushes.DarkBlue;
+                }
+            }
+            catch (Exception ex)
+            {
+                CloudAccountMessageText.Text =
+                    "تعذر إنشاء الحساب: " + ex.Message;
+
+                CloudAccountMessageText.Foreground =
+                    System.Windows.Media.Brushes.DarkRed;
+            }
+            finally
+            {
+                SetCloudOperationState(false);
+            }
+        }
+
+        // تسجيل الدخول إلى الحساب السحابي
+        private async void CloudSignInButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (cloudOperationInProgress ||
+                !CanManageCloudAccount())
+                return;
+
+            string email = CloudEmailTextBox.Text.Trim();
+            string password = CloudPasswordBox.Password;
+
+            if (string.IsNullOrWhiteSpace(email) ||
+                string.IsNullOrWhiteSpace(password))
+            {
+                MessageBox.Show(
+                    "أدخل البريد الإلكتروني وكلمة المرور.",
+                    "بيانات الحساب",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+
+                return;
+            }
+
+            try
+            {
+                SetCloudOperationState(true);
+
+                await cloudAuthService.SignInAsync(
+                    email,
+                    password);
+
+                LoadCloudAccountStatus();
+
+                CloudAccountMessageText.Text =
+                    "تم تسجيل الدخول إلى الحساب السحابي بنجاح.";
+
+                CloudAccountMessageText.Foreground =
+                    System.Windows.Media.Brushes.DarkGreen;
+
+                CloudPasswordBox.Clear();
+            }
+            catch (Exception ex)
+            {
+                CloudAccountMessageText.Text =
+                    "تعذر تسجيل الدخول: " + ex.Message;
+
+                CloudAccountMessageText.Foreground =
+                    System.Windows.Media.Brushes.DarkRed;
+            }
+            finally
+            {
+                SetCloudOperationState(false);
+            }
+        }
+
+        // تسجيل الخروج من الحساب السحابي
+        private async void CloudSignOutButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (cloudOperationInProgress ||
+                !CanManageCloudAccount())
+                return;
+
+            MessageBoxResult confirmation =
+                MessageBox.Show(
+                    "هل تريد تسجيل الخروج من الحساب السحابي على هذا الجهاز؟\n\n" +
+                    "لن يتم حذف بيانات الصيدلية المحلية.",
+                    "تأكيد تسجيل الخروج",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question,
+                    MessageBoxResult.No);
+
+            if (confirmation != MessageBoxResult.Yes)
+                return;
+
+            try
+            {
+                SetCloudOperationState(true);
+
+                await cloudAuthService.SignOutAsync();
+
+                LoadCloudAccountStatus();
+
+                CloudPasswordBox.Clear();
+
+                CloudAccountMessageText.Text =
+                    "تم تسجيل الخروج من الحساب السحابي. بيانات الصيدلية المحلية لم تتأثر.";
+
+                CloudAccountMessageText.Foreground =
+                    System.Windows.Media.Brushes.DarkGreen;
+            }
+            catch (Exception ex)
+            {
+                CloudAccountMessageText.Text =
+                    "تعذر إكمال تسجيل الخروج: " + ex.Message;
+
+                CloudAccountMessageText.Foreground =
+                    System.Windows.Media.Brushes.DarkRed;
+            }
+            finally
+            {
+                SetCloudOperationState(false);
+            }
+        }
+
         // تنفيذ إعادة ضبط البيانات التجريبية
         private void ClearTestDataButton_Click(
             object sender,
@@ -388,7 +692,6 @@ LIMIT 1;";
         {
             try
             {
-                // إعادة التحقق من صلاحية المدير قبل التنفيذ
                 if (!IsCurrentUserManager())
                 {
                     MessageBox.Show(
@@ -443,7 +746,6 @@ LIMIT 1;";
 
                 ClearTestDataButton.IsEnabled = false;
 
-                // تنفيذ عملية التنظيف
                 string result = databaseManager.ClearTestData();
 
                 bool succeeded =
