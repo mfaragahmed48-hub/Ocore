@@ -1,5 +1,6 @@
 ﻿
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -20,6 +21,9 @@ namespace Ocore.desktop.Views
         private readonly PermissionService permissionService;
         private readonly ProductService productService;
         private readonly ShiftService shiftService;
+        private Dictionary<Button, Visibility> breakModeOriginalVisibility;
+        private bool isBreakMode;
+        private Button logoutButton;
 
         public DashboardWindow(
             int userId,
@@ -159,6 +163,8 @@ namespace Ocore.desktop.Views
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
+            CaptureBreakModeVisibility();
+
             RefreshProductCount();
             RefreshLowStockSummary();
             RefreshShiftSummary();
@@ -167,6 +173,233 @@ namespace Ocore.desktop.Views
         // ==========================================
         // تحديث لوحة التحكم عند العودة إليها
         // ==========================================
+
+
+        private void CaptureBreakModeVisibility()
+        {
+            breakModeOriginalVisibility = new Dictionary<Button, Visibility>();
+            var buttons = new List<Button>();
+            CollectDashboardButtons(this, buttons);
+
+            foreach (Button button in buttons)
+            {
+                if (!breakModeOriginalVisibility.ContainsKey(button))
+                    breakModeOriginalVisibility.Add(button, button.Visibility);
+
+                if (button.Content != null &&
+                    button.Content.ToString().Contains("تسجيل الخروج"))
+                {
+                    logoutButton = button;
+                }
+            }
+        }
+
+        private void CollectDashboardButtons(
+            DependencyObject parent,
+            List<Button> buttons)
+        {
+            int childCount = VisualTreeHelper.GetChildrenCount(parent);
+
+            for (int i = 0; i < childCount; i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+                Button button = child as Button;
+
+                if (button != null)
+                    buttons.Add(button);
+
+                CollectDashboardButtons(child, buttons);
+            }
+        }
+
+        private void BreakModeButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (isBreakMode)
+            {
+                EndBreakMode();
+                return;
+            }
+
+            MessageBoxResult confirmation = MessageBox.Show(
+                "سيتم إغلاق جميع الشاشات المفتوحة. تأكد من حفظ أي بيانات قبل المتابعة. هل تريد تفعيل وضع الصلاة / الاستراحة؟",
+                "وضع الصلاة / الاستراحة",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+
+            if (confirmation != MessageBoxResult.Yes)
+                return;
+
+            foreach (Window window in OwnedWindows.Cast<Window>().ToList())
+                CloseOwnedWindowTree(window);
+
+            if (OwnedWindows.Cast<Window>().Any(window => window.IsVisible))
+            {
+                MessageBox.Show(
+                    "تعذر إغلاق إحدى الشاشات المفتوحة. أغلقها يدويًا ثم حاول مرة أخرى.",
+                    "وضع الصلاة / الاستراحة",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            foreach (Button button in breakModeOriginalVisibility.Keys)
+                button.Visibility = Visibility.Collapsed;
+
+            SetBreakModeButtonVisibility(SalesButton);
+            SetBreakModeButtonVisibility(SalesReturnsButton);
+            SetBreakModeButtonVisibility(CustomersManagementButton);
+            SetBreakModeButtonVisibility(logoutButton);
+            SetBreakModeButtonVisibility(BreakModeButton);
+
+            isBreakMode = true;
+            BreakModeButton.Content = "🔓   إنهاء وضع الاستراحة";
+        }
+
+        private void SetBreakModeButtonVisibility(Button button)
+        {
+            Visibility originalVisibility;
+
+            if (button != null &&
+                breakModeOriginalVisibility.TryGetValue(
+                    button,
+                    out originalVisibility) &&
+                originalVisibility == Visibility.Visible)
+            {
+                button.Visibility = Visibility.Visible;
+            }
+        }
+
+        private void CloseOwnedWindowTree(Window window)
+        {
+            foreach (Window child in window.OwnedWindows.Cast<Window>().ToList())
+                CloseOwnedWindowTree(child);
+
+            if (window.IsVisible)
+                window.Close();
+        }
+
+        private void EndBreakMode()
+        {
+            var dialog = new Window
+            {
+                Title = "إنهاء وضع الصلاة / الاستراحة",
+                Width = 390,
+                Height = 205,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = this,
+                ResizeMode = ResizeMode.NoResize,
+                FlowDirection = FlowDirection.RightToLeft,
+                WindowStyle = WindowStyle.SingleBorderWindow,
+                Background = Brushes.White
+            };
+
+            var root = new StackPanel
+            {
+                Margin = new Thickness(22)
+            };
+
+            root.Children.Add(new TextBlock
+            {
+                Text = "أدخل كلمة مرور مدير النظام للعودة إلى جميع الشاشات",
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 15,
+                Margin = new Thickness(0, 0, 0, 14)
+            });
+
+            var passwordBox = new PasswordBox
+            {
+                Height = 34,
+                Margin = new Thickness(0, 0, 0, 18),
+                Padding = new Thickness(8)
+            };
+
+            root.Children.Add(passwordBox);
+
+            var buttons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+
+            var confirmButton = new Button
+            {
+                Content = "تأكيد",
+                Width = 100,
+                Height = 34,
+                Margin = new Thickness(0, 0, 8, 0),
+                IsDefault = true
+            };
+
+            var cancelButton = new Button
+            {
+                Content = "إلغاء",
+                Width = 100,
+                Height = 34,
+                IsCancel = true
+            };
+
+            confirmButton.Click += delegate
+            {
+                if (string.IsNullOrWhiteSpace(passwordBox.Password))
+                {
+                    MessageBox.Show(
+                        "أدخل كلمة مرور المدير.",
+                        "بيانات مطلوبة",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    passwordBox.Focus();
+                    return;
+                }
+
+                dialog.DialogResult = true;
+            };
+
+            buttons.Children.Add(confirmButton);
+            buttons.Children.Add(cancelButton);
+            root.Children.Add(buttons);
+            dialog.Content = root;
+
+            if (dialog.ShowDialog() != true)
+                return;
+
+            bool authenticated;
+
+            try
+            {
+                authenticated = new UserService()
+                    .AuthenticateManagerPassword(passwordBox.Password);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "تعذر التحقق من كلمة مرور المدير.\n" + ex.Message,
+                    "خطأ في التحقق",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                return;
+            }
+
+            if (!authenticated)
+            {
+                MessageBox.Show(
+                    "كلمة مرور المدير غير صحيحة.",
+                    "رفض الوصول",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            foreach (KeyValuePair<Button, Visibility> item
+                in breakModeOriginalVisibility)
+            {
+                item.Key.Visibility = item.Value;
+            }
+
+            isBreakMode = false;
+            BreakModeButton.Content = "☕   وضع الصلاة / الاستراحة";
+        }
 
         private void DashboardWindow_Activated(
             object sender,
