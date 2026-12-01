@@ -58,7 +58,19 @@ namespace Ocore.desktop.Views
                 OperationStatusText.Text =
                     "سيتم فتح متصفح الإنترنت لإتمام موافقة Google. لا تغلق هذه النافذة حتى تعود إلى البرنامج.";
 
+                string clientSecret = ClientSecretPasswordBox.Password;
+
+                if (string.IsNullOrWhiteSpace(clientSecret))
+                    clientSecret = oauthService.GetSavedClientSecret();
+
+                if (string.IsNullOrWhiteSpace(clientSecret))
+                {
+                    throw new InvalidOperationException(
+                        "أدخل Client Secret في الحقل المخصص ثم اضغط ربط حساب Google.");
+                }
+
                 await oauthService.ConnectAsync(
+                    clientSecret,
                     connectionCancellation.Token);
 
                 OperationStatusText.Text =
@@ -88,6 +100,7 @@ namespace Ocore.desktop.Views
             }
             finally
             {
+                ClientSecretPasswordBox.Password = string.Empty;
                 connectionCancellation.Dispose();
                 connectionCancellation = null;
                 SetBusy(false);

@@ -56,7 +56,7 @@ namespace Ocore.desktop.Services
     public sealed class GoogleDriveOAuthService
     {
         private const string ClientId =
-            "596650209050-51jkv9qsd9gbm5117k5sebdc6ma4rnmo.apps.googleusercontent.com";
+            "596650209050-hdq782umii9cdut8t1ejgsud0u8oltcn.apps.googleusercontent.com";
 
         private const string DriveScope =
             "https://www.googleapis.com/auth/drive.file";
@@ -75,6 +75,14 @@ namespace Ocore.desktop.Services
         private readonly GoogleDriveTokenStore tokenStore =
             new GoogleDriveTokenStore();
 
+        private readonly GoogleDriveClientSecretStore clientSecretStore =
+            new GoogleDriveClientSecretStore();
+
+        public string GetSavedClientSecret()
+        {
+            return clientSecretStore.Load();
+        }
+
         public bool IsConnected
         {
             get { return tokenStore.Exists; }
@@ -85,8 +93,20 @@ namespace Ocore.desktop.Services
             return tokenStore.Load();
         }
 
-        public async Task ConnectAsync(CancellationToken cancellationToken)
+        public async Task ConnectAsync(
+            string clientSecret,
+            CancellationToken cancellationToken)
         {
+            if (string.IsNullOrWhiteSpace(clientSecret))
+            {
+                clientSecret = clientSecretStore.Load();
+            }
+
+            if (string.IsNullOrWhiteSpace(clientSecret))
+            {
+                throw new InvalidOperationException(
+                    "أدخل Client Secret الخاص بعميل Google Desktop أولاً.");
+            }
             string verifier = CreateRandomBase64Url(32);
             string challenge = CreateCodeChallenge(verifier);
             string state = CreateRandomBase64Url(32);
@@ -204,6 +224,7 @@ namespace Ocore.desktop.Services
                             authorizationCode,
                             verifier,
                             redirectUri,
+                            clientSecret,
                             cancellationToken).ConfigureAwait(false);
 
                     if (tokenResponse == null ||
@@ -222,6 +243,7 @@ namespace Ocore.desktop.Services
                             Math.Max(60, tokenResponse.ExpiresIn - 60))
                     };
 
+                    clientSecretStore.Save(clientSecret);
                     tokenStore.Save(storedToken);
 
                     await WriteBrowserResponseAsync(
@@ -476,11 +498,13 @@ namespace Ocore.desktop.Services
                 string authorizationCode,
                 string verifier,
                 string redirectUri,
+                string clientSecret,
                 CancellationToken cancellationToken)
         {
             var values = new Dictionary<string, string>
             {
                 { "client_id", ClientId },
+                { "client_secret", clientSecret },
                 { "code", authorizationCode },
                 { "code_verifier", verifier },
                 { "grant_type", "authorization_code" },
@@ -548,6 +572,77 @@ namespace Ocore.desktop.Services
                 }
 
                 return tokenResponse;
+            }
+        }
+    }
+
+
+    internal sealed class GoogleDriveClientSecretStore
+    {
+        private static readonly byte[] Entropy =
+            Encoding.UTF8.GetBytes("OCORE_GOOGLE_DRIVE_CLIENT_SECRET_V1");
+
+        private string SecretFilePath
+        {
+            get
+            {
+                return Path.Combine(
+                    DatabaseManager.GetStorageRootPath(),
+                    "Settings",
+                    "GoogleDriveClientSecret.bin");
+            }
+        }
+
+        public string Load()
+        {
+            if (!File.Exists(SecretFilePath))
+                return null;
+
+            byte[] encrypted = File.ReadAllBytes(SecretFilePath);
+            byte[] clear = ProtectedData.Unprotect(
+                encrypted,
+                Entropy,
+                DataProtectionScope.CurrentUser);
+
+            return Encoding.UTF8.GetString(clear);
+        }
+
+        public void Save(string clientSecret)
+        {
+            if (string.IsNullOrWhiteSpace(clientSecret))
+                throw new ArgumentException("Client Secret غير صالح.");
+
+            string folder = Path.GetDirectoryName(SecretFilePath);
+            Directory.CreateDirectory(folder);
+
+            byte[] clear = Encoding.UTF8.GetBytes(clientSecret);
+            byte[] encrypted = ProtectedData.Protect(
+                clear,
+                Entropy,
+                DataProtectionScope.CurrentUser);
+
+            string temporaryPath =
+                SecretFilePath + "." +
+                Guid.NewGuid().ToString("N") +
+                ".tmp";
+
+            try
+            {
+                File.WriteAllBytes(temporaryPath, encrypted);
+
+                if (File.Exists(SecretFilePath))
+                {
+                    File.Replace(temporaryPath, SecretFilePath, null);
+                }
+                else
+                {
+                    File.Move(temporaryPath, SecretFilePath);
+                }
+            }
+            finally
+            {
+                if (File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
             }
         }
     }
