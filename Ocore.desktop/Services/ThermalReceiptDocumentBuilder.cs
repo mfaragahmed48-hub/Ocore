@@ -299,7 +299,7 @@ namespace Ocore.desktop.Services
                         culture);
 
             // يظهر التاريخ أولاً، ثم رقم الفاتورة واسم العميل.
-            AddLabelValue("التاريخ", dateText);
+            AddInvoiceInfoRow("التاريخ: " + dateText, string.Empty);
 
             AddInvoiceInfoRow(
                 "رقم الفاتورة: " + invoiceNumber,
