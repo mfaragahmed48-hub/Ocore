@@ -173,6 +173,7 @@
     <Compile Include="Models\TaxModels.cs" />
     <Compile Include="Services\CloudPharmacyService.cs" />
     <Compile Include="Services\DeviceEnrollmentService.cs" />
+    <Compile Include="Services\DeviceRequestSigner.cs" />
     <Compile Include="Services\ExpenseService.cs" />
     <Compile Include="Services\InventoryAuditQueryService.cs" />
     <Compile Include="Services\InventoryAuditService.cs" />
@@ -239,7 +240,8 @@
     <Compile Include="Services\AuditService.cs" />
     <Compile Include="Services\BarcodePrintService.cs" />
     <Compile Include="Services\BatchService.cs" />
-<Compile Include="Services\DeviceEnrollmentService.cs" />
+    <Compile Include="Services\DeviceEnrollmentService.cs" />
+<Compile Include="Services\DeviceRequestSigner.cs" />
     <Compile Include="Services\CustomerAccountService.cs" />
     <Compile Include="Services\CustomerService.cs" />
     <Compile Include="Services\DrugCatalogImportService.cs" />
