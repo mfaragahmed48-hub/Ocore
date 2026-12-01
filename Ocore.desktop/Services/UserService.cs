@@ -303,6 +303,37 @@ namespace Ocore.desktop.Services
             }
         }
 
+        public bool AuthenticateManagerPassword(string password)
+        {
+            if (string.IsNullOrEmpty(password))
+                return false;
+
+            using (var connection =
+                new SQLiteConnection(connectionString))
+            {
+                connection.Open();
+
+                using (var command = new SQLiteCommand(
+                    @"SELECT PasswordHash
+                      FROM Users
+                      WHERE Role = 'Manager'
+                        AND IsActive = 1
+                      ORDER BY Id
+                      LIMIT 1;",
+                    connection))
+                {
+                    object result = command.ExecuteScalar();
+
+                    if (result == null || result == DBNull.Value)
+                        return false;
+
+                    return passwordHasher.VerifyPassword(
+                        password,
+                        result.ToString());
+                }
+            }
+        }
+
         public List<User> GetAllUsers(int currentUserId)
         {
             EnsurePermission(currentUserId, "Users.View");
