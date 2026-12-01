@@ -140,6 +140,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
                     <Border Grid.Column="0"
@@ -191,6 +192,22 @@
                     </Border>
 
                     <Border Grid.Column="3"
+                            Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="خسائر عجز الجرد"
+                                       Foreground="#64748B"
+                                       FontSize="13"/>
+
+                            <TextBlock x:Name="InventoryShortageLossText"
+                                       Text="0.00 ج.م"
+                                       FontSize="22"
+                                       FontWeight="Bold"
+                                       Foreground="#DC2626"
+                                       Margin="0,10,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="4"
                             Style="{StaticResource CardStyle}">
                         <StackPanel>
                             <TextBlock Text="صافي الربح"
@@ -263,7 +280,7 @@
                                    DockPanel.Dock="Top"
                                    Margin="0,0,0,5"/>
 
-                        <TextBlock Text="جميع الأصناف المباعة خلال الفترة المحددة، مع خصم المرتجعات وعرض المخزون الصالح والمنتهي بشكل منفصل."
+                        <TextBlock Text="جميع الأصناف التي تم بيعها أو إرجاعها خلال الفترة المحددة، مع عرض المخزون الصالح والمنتهي بشكل منفصل."
                                    FontSize="11"
                                    Foreground="#64748B"
                                    DockPanel.Dock="Top"

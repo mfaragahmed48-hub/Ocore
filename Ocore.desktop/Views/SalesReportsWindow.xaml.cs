@@ -116,13 +116,22 @@ namespace Ocore.desktop.Views
                     ? summary.TotalCost.ToString("N2") + " ج.م"
                     : "غير مكتملة";
 
+                InventoryShortageLossText.Text =
+                    summary.IsInventoryShortageCostComplete
+                    ? summary.TotalInventoryShortageLoss.ToString("N2") + " ج.م"
+                    : "غير مكتملة";
+
+                bool canCalculateNetProfit =
+                    summary.IsCostComplete &&
+                    summary.IsInventoryShortageCostComplete;
+
                 NetProfitText.Text =
-                    summary.IsCostComplete
+                    canCalculateNetProfit
                     ? summary.NetProfit.ToString("N2") + " ج.م"
                     : "غير متاح";
 
                 NetProfitText.Foreground =
-                    summary.IsCostComplete
+                    canCalculateNetProfit
                     ? new SolidColorBrush(
                         Color.FromRgb(22, 163, 74))
                     : new SolidColorBrush(
@@ -136,7 +145,7 @@ namespace Ocore.desktop.Views
 
                 DrawDailySalesChart(currentDailySales);
 
-                if (summary.IsCostComplete)
+                if (canCalculateNetProfit)
                 {
                     ReportStatusText.Text =
                         "تم تحميل التقرير بنجاح.";
@@ -147,9 +156,23 @@ namespace Ocore.desktop.Views
                 }
                 else
                 {
+                    var incompleteReasons = new List<string>();
+
+                    if (!summary.IsCostComplete)
+                    {
+                        incompleteReasons.Add(
+                            "توجد أصناف لم تكتمل بيانات تكلفة مبيعاتها أو مرتجعاتها");
+                    }
+
+                    if (!summary.IsInventoryShortageCostComplete)
+                    {
+                        incompleteReasons.Add(
+                            "توجد فروق عجز جرد لم تكتمل بيانات تكلفتها");
+                    }
+
                     ReportStatusText.Text =
-                        "تنبيه: توجد أصناف لم تكتمل بيانات تكلفة تشغيلاتها؛ " +
-                        "لذلك لم يتم احتساب صافي الربح.";
+                        "تنبيه: " + string.Join("، ", incompleteReasons) +
+                        "؛ لذلك لم يتم احتساب صافي الربح.";
 
                     ReportStatusText.Foreground =
                         new SolidColorBrush(

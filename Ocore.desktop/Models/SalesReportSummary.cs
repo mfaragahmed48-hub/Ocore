@@ -19,9 +19,13 @@ namespace Ocore.desktop.Models
 
         public double TotalCost { get; set; }
 
+        public double TotalInventoryShortageLoss { get; set; }
+
         public double NetProfit { get; set; }
 
         public bool IsCostComplete { get; set; }
+
+        public bool IsInventoryShortageCostComplete { get; set; }
 
         public SalesReportSummary()
         {
@@ -30,8 +34,10 @@ namespace Ocore.desktop.Models
             TotalReturns = 0;
             TotalExpenses = 0;
             TotalCost = 0;
+            TotalInventoryShortageLoss = 0;
             NetProfit = 0;
             IsCostComplete = true;
+            IsInventoryShortageCostComplete = true;
         }
     }
 }
