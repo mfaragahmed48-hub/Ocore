@@ -146,6 +146,60 @@ namespace Ocore.desktop.Data
             return true;
         }
 
+        // نقل نسخة سليمة من قاعدة البيانات الحالية إلى مجلد جديد ثم اعتماد المسار الجديد.
+        // نحتفظ بالملف الأصلي كنسخة أمان ولا نستبدله أو نحذفه.
+        public static string ChangeDatabaseLocation(string selectedFolder)
+        {
+            if (string.IsNullOrWhiteSpace(selectedFolder))
+            {
+                throw new ArgumentException(
+                    "يجب اختيار مجلد صالح لقاعدة البيانات.",
+                    nameof(selectedFolder));
+            }
+
+            string sourcePath = GetDatabasePath();
+
+            if (!File.Exists(sourcePath))
+            {
+                throw new FileNotFoundException(
+                    "قاعدة البيانات الحالية غير موجودة، لذلك لم يتم تغيير مكانها.",
+                    sourcePath);
+            }
+
+            ValidateDatabase(sourcePath);
+
+            string destinationFolder = Path.GetFullPath(selectedFolder);
+            Directory.CreateDirectory(destinationFolder);
+            TestFolderAccess(destinationFolder);
+
+            string destinationPath = Path.Combine(
+                destinationFolder,
+                "OCORE.db");
+
+            if (string.Equals(
+                Path.GetFullPath(sourcePath),
+                Path.GetFullPath(destinationPath),
+                StringComparison.OrdinalIgnoreCase))
+            {
+                return sourcePath;
+            }
+
+            if (File.Exists(destinationPath))
+            {
+                throw new IOException(
+                    "يوجد بالفعل ملف OCORE.db في المجلد المختار. " +
+                    "اختر مجلدًا آخر حتى لا يتم استبدال أي بيانات موجودة.");
+            }
+
+            CreateDatabaseSnapshot(sourcePath, destinationPath);
+            ValidateDatabase(destinationPath);
+
+            // لا نعتمد المسار الجديد إلا بعد نجاح النسخ والتحقق من سلامة القاعدة.
+            SaveDatabasePath(destinationPath);
+
+            return destinationPath;
+        }
+
         private static void TestFolderAccess(string folderPath)
         {
             string testFile = Path.Combine(

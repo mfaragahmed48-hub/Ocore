@@ -37,6 +37,7 @@ namespace Ocore.desktop.Views
                 new SupabaseProjectSettingsService();
 
             LoadSettings();
+            ConfigureDatabaseLocationSection();
             ConfigureClearButton();
             ConfigureDrugCatalogImportButton();
             ConfigureCloudAccountSection();
@@ -157,6 +158,157 @@ LIMIT 1;";
 
             InitializeCloudServices();
             LoadCloudAccountStatus();
+        }
+
+        // تغيير مكان قاعدة البيانات متاح لمدير النظام فقط.
+        private void ConfigureDatabaseLocationSection()
+        {
+            bool isManager = IsCurrentUserManager();
+
+            DatabaseLocationSection.Visibility =
+                isManager ? Visibility.Visible : Visibility.Collapsed;
+
+            if (isManager)
+                LoadDatabaseLocation();
+        }
+
+        private void LoadDatabaseLocation()
+        {
+            try
+            {
+                DatabasePathText.Text =
+                    DatabaseLocationSettingsService.GetDatabasePath();
+            }
+            catch (Exception ex)
+            {
+                DatabasePathText.Text =
+                    "تعذر قراءة مكان قاعدة البيانات: " + ex.Message;
+            }
+        }
+
+        private void ChangeDatabaseLocationButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (!IsCurrentUserManager())
+            {
+                MessageBox.Show(
+                    "تغيير مكان قاعدة البيانات متاح لمدير النظام فقط.",
+                    "صلاحيات غير كافية",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+
+                DatabaseLocationSection.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            string currentPath;
+
+            try
+            {
+                currentPath = DatabaseLocationSettingsService.GetDatabasePath();
+            }
+            catch (Exception ex)
+            {
+                Ocore.desktop.ErrorDialog.Show(
+                    "قراءة مكان قاعدة البيانات",
+                    ex);
+                return;
+            }
+
+            using (var dialog = new System.Windows.Forms.FolderBrowserDialog())
+            {
+                dialog.Description =
+                    "اختر المجلد الجديد الذي تريد حفظ قاعدة بيانات O CORE داخله.";
+
+                dialog.ShowNewFolderButton = true;
+
+                string currentFolder = Path.GetDirectoryName(currentPath);
+
+                if (Directory.Exists(currentFolder))
+                    dialog.SelectedPath = currentFolder;
+
+                if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK ||
+                    string.IsNullOrWhiteSpace(dialog.SelectedPath))
+                {
+                    return;
+                }
+
+                string selectedFolder =
+                    Path.GetFullPath(dialog.SelectedPath);
+
+                string expectedPath = Path.Combine(
+                    selectedFolder,
+                    "OCORE.db");
+
+                if (string.Equals(
+                    Path.GetFullPath(currentPath),
+                    Path.GetFullPath(expectedPath),
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    MessageBox.Show(
+                        "قاعدة البيانات موجودة بالفعل في هذا المجلد.",
+                        "مكان قاعدة البيانات",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                    return;
+                }
+
+                if (File.Exists(expectedPath))
+                {
+                    MessageBox.Show(
+                        "يوجد بالفعل ملف OCORE.db في المجلد المختار.\n\n" +
+                        "اختر مجلدًا آخر حتى لا يتم استبدال أي بيانات موجودة.",
+                        "المجلد يحتوي على قاعدة بيانات",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+
+                MessageBoxResult confirmation =
+                    MessageBox.Show(
+                        "سيتم نسخ قاعدة البيانات الحالية بكل بيانات الصيدلية إلى:\n\n" +
+                        expectedPath + "\n\n" +
+                        "سيتم التحقق من سلامة النسخة قبل اعتماد المكان الجديد.\n" +
+                        "سيظل الملف الأصلي في مكانه كنسخة أمان ولن يتم حذفه.\n\n" +
+                        "بعد نجاح العملية سيُغلق البرنامج، ويجب فتحه مرة أخرى.\n\n" +
+                        "هل تريد المتابعة؟",
+                        "تأكيد تغيير مكان قاعدة البيانات",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Question,
+                        MessageBoxResult.No);
+
+                if (confirmation != MessageBoxResult.Yes)
+                    return;
+
+                ChangeDatabaseLocationButton.IsEnabled = false;
+
+                try
+                {
+                    string newPath =
+                        DatabaseLocationSettingsService.ChangeDatabaseLocation(
+                            selectedFolder);
+
+                    MessageBox.Show(
+                        "تم نسخ قاعدة البيانات والتحقق من سلامتها واعتماد المكان الجديد بنجاح.\n\n" +
+                        "المكان الجديد:\n" + newPath + "\n\n" +
+                        "سيتم إغلاق البرنامج الآن. افتحه مرة أخرى للمتابعة.\n" +
+                        "النسخة الأصلية ما زالت محفوظة في مكانها القديم.",
+                        "تم تغيير مكان قاعدة البيانات",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+
+                    Application.Current.Shutdown();
+                }
+                catch (Exception ex)
+                {
+                    ChangeDatabaseLocationButton.IsEnabled = true;
+
+                    Ocore.desktop.ErrorDialog.Show(
+                        "تغيير مكان قاعدة البيانات",
+                        ex);
+                }
+            }
         }
 
         // إظهار زر التنظيف للمدير فقط

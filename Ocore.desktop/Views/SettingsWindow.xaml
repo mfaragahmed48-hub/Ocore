@@ -165,6 +165,63 @@
 
                     <Separator Margin="0,25,0,20"/>
 
+                    <!-- مكان قاعدة البيانات -->
+                    <Border x:Name="DatabaseLocationSection"
+                            Background="#F8FAFC"
+                            BorderBrush="#CBD5E1"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="18">
+                        <StackPanel>
+                            <TextBlock Text="📁 مكان قاعدة البيانات"
+                                       FontSize="19"
+                                       FontWeight="Bold"
+                                       Foreground="#17365D"
+                                       Margin="0,0,0,12"/>
+
+                            <TextBlock Text="يمكنك تغيير المجلد الذي تُحفظ فيه قاعدة بيانات الصيدلية لاحقًا. سيقوم البرنامج بنسخ قاعدة البيانات الحالية والتحقق منها قبل اعتماد المكان الجديد."
+                                       Foreground="#334155"
+                                       FontSize="13"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,12"/>
+
+                            <TextBlock Text="المكان الحالي"
+                                       FontWeight="SemiBold"
+                                       Foreground="#334155"
+                                       Margin="0,0,0,6"/>
+
+                            <TextBlock x:Name="DatabasePathText"
+                                       Text="جارٍ تحميل مكان قاعدة البيانات..."
+                                       FlowDirection="LeftToRight"
+                                       TextAlignment="Left"
+                                       Foreground="#475569"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,14"/>
+
+                            <Button x:Name="ChangeDatabaseLocationButton"
+                                    Content="📂 تغيير مكان قاعدة البيانات"
+                                    Width="260"
+                                    Height="43"
+                                    HorizontalAlignment="Right"
+                                    Background="#2563EB"
+                                    Foreground="White"
+                                    FontSize="14"
+                                    FontWeight="Bold"
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Click="ChangeDatabaseLocationButton_Click"/>
+
+                            <TextBlock Text="مهم: سيحتفظ البرنامج بالقاعدة الأصلية كنسخة أمان، وسيُغلق بعد تغيير المكان. افتحه مرة أخرى ليستخدم المسار الجديد."
+                                       Foreground="#92400E"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       Margin="0,12,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Separator Margin="0,25,0,20"/>
+
                     <!-- دليل الأدوية -->
                     <Border Background="#EFF6FF"
                             BorderBrush="#BFDBFE"
