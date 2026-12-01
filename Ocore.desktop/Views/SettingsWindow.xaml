@@ -312,6 +312,21 @@
                                         Click="CloudSignOutButton_Click"/>
                             </WrapPanel>
 
+                            <Button x:Name="CloudLinkPharmacyButton"
+                                    Content="🔗 ربط الصيدلية بالحساب السحابي"
+                                    Width="280"
+                                    Height="43"
+                                    HorizontalAlignment="Right"
+                                    Margin="0,8,0,0"
+                                    Background="#0F766E"
+                                    Foreground="White"
+                                    FontSize="14"
+                                    FontWeight="Bold"
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Visibility="Collapsed"
+                                    Click="CloudLinkPharmacyButton_Click"/>
+
                             <TextBlock x:Name="CloudAccountMessageText"
                                        Text=""
                                        FontSize="12"
