@@ -15,7 +15,7 @@ namespace Ocore.desktop.Views
         {
             if (!permissionService.HasPermission(
                 currentUserId,
-                "Inventory.View"))
+                "Inventory.ExpiryAlerts.View"))
             {
                 ExpiryAlertsCard.Visibility = Visibility.Collapsed;
                 return;
@@ -43,7 +43,7 @@ namespace Ocore.desktop.Views
         {
             if (!permissionService.HasPermission(
                 currentUserId,
-                "Inventory.View"))
+                "Inventory.ExpiryAlerts.View"))
             {
                 ExpiryAlertsCard.Visibility = Visibility.Collapsed;
                 return;
@@ -73,7 +73,7 @@ namespace Ocore.desktop.Views
         {
             if (!permissionService.HasPermission(
                 currentUserId,
-                "Inventory.View"))
+                "Inventory.ExpiryAlerts.View"))
             {
                 MessageBox.Show(
                     "ليس لديك صلاحية عرض تنبيهات صلاحية المخزون.",
