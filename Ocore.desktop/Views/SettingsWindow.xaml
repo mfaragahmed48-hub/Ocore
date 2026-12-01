@@ -215,7 +215,8 @@
                     <Separator Margin="0,25,0,20"/>
 
                     <!-- الحساب السحابي -->
-                    <Border Background="#F0FDF4"
+                    <Border x:Name="CloudAccountSection"
+                            Background="#F0FDF4"
                             BorderBrush="#BBF7D0"
                             BorderThickness="1"
                             CornerRadius="10"
@@ -233,6 +234,19 @@
                                        FontSize="13"
                                        TextWrapping="Wrap"
                                        Margin="0,0,0,15"/>
+
+                            <Button x:Name="CloudProjectSetupButton"
+                                    Content="⚙ إعداد مشروع Supabase"
+                                    Width="230"
+                                    Height="42"
+                                    HorizontalAlignment="Right"
+                                    Margin="0,0,0,15"
+                                    Background="#475569"
+                                    Foreground="White"
+                                    FontWeight="Bold"
+                                    BorderThickness="0"
+                                    Cursor="Hand"
+                                    Click="CloudProjectSetupButton_Click"/>
 
                             <Border Background="White"
                                     CornerRadius="7"

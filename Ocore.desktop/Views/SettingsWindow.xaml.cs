@@ -2,7 +2,6 @@
 using System;
 using System.IO;
 using System.Data.SQLite;
-using System.Configuration;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media.Imaging;
@@ -18,8 +17,9 @@ namespace Ocore.desktop.Views
         private readonly int currentUserId;
         private readonly PharmacySettingsService settingsService;
         private readonly DatabaseManager databaseManager;
-        private readonly SupabaseAuthService cloudAuthService;
-        private readonly CloudPharmacyService cloudPharmacyService;
+        private SupabaseAuthService cloudAuthService;
+        private CloudPharmacyService cloudPharmacyService;
+        private readonly SupabaseProjectSettingsService cloudProjectSettingsService;
 
         private string selectedLogoPath = "";
         private bool cloudOperationInProgress;
@@ -33,30 +33,13 @@ namespace Ocore.desktop.Views
             settingsService = new PharmacySettingsService();
             databaseManager = new DatabaseManager();
 
-            string supabaseUrl =
-                ConfigurationManager.AppSettings["SupabaseUrl"];
-
-            string publishableKey =
-                ConfigurationManager.AppSettings["SupabasePublishableKey"];
-
-            if (!string.IsNullOrWhiteSpace(supabaseUrl) &&
-                !string.IsNullOrWhiteSpace(publishableKey))
-            {
-                cloudAuthService = new SupabaseAuthService(
-                    supabaseUrl,
-                    publishableKey);
-
-                cloudPharmacyService = new CloudPharmacyService(
-                    supabaseUrl,
-                    publishableKey,
-                    cloudAuthService,
-                    settingsService);
-            }
+            cloudProjectSettingsService =
+                new SupabaseProjectSettingsService();
 
             LoadSettings();
             ConfigureClearButton();
             ConfigureDrugCatalogImportButton();
-            LoadCloudAccountStatus();
+            ConfigureCloudAccountSection();
         }
 
         // التحقق من أن المستخدم مدير النظام وحسابه نشط
@@ -102,6 +85,78 @@ LIMIT 1;";
             {
                 return false;
             }
+        }
+
+        // قسم الحساب السحابي بالكامل متاح لمدير النظام فقط.
+        private void ConfigureCloudAccountSection()
+        {
+            bool isManager = IsCurrentUserManager();
+
+            CloudAccountSection.Visibility =
+                isManager ? Visibility.Visible : Visibility.Collapsed;
+
+            if (!isManager)
+                return;
+
+            InitializeCloudServices();
+            LoadCloudAccountStatus();
+        }
+
+        // تحميل إعدادات مشروع Supabase الخاصة بهذا المستخدم.
+        private void InitializeCloudServices()
+        {
+            cloudAuthService = null;
+            cloudPharmacyService = null;
+
+            try
+            {
+                SupabaseProjectSettings projectSettings =
+                    cloudProjectSettingsService.Load();
+
+                if (projectSettings == null)
+                    return;
+
+                cloudAuthService = new SupabaseAuthService(
+                    projectSettings.ProjectUrl,
+                    projectSettings.PublishableKey);
+
+                cloudPharmacyService = new CloudPharmacyService(
+                    projectSettings.ProjectUrl,
+                    projectSettings.PublishableKey,
+                    cloudAuthService,
+                    settingsService);
+            }
+            catch (Exception ex)
+            {
+                CloudAccountStatusText.Text =
+                    "تعذر تحميل إعدادات مشروع Supabase: " + ex.Message;
+            }
+        }
+
+        // فتح نافذة إعداد مشروع Supabase ثم إعادة تحميل الإعدادات.
+        private void CloudProjectSetupButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (!IsCurrentUserManager())
+            {
+                MessageBox.Show(
+                    "إعداد مشروع Supabase متاح لمدير النظام فقط.",
+                    "صلاحيات غير كافية",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            var setupWindow = new CloudProjectSetupWindow
+            {
+                Owner = this
+            };
+
+            setupWindow.ShowDialog();
+
+            InitializeCloudServices();
+            LoadCloudAccountStatus();
         }
 
         // إظهار زر التنظيف للمدير فقط
@@ -418,7 +473,7 @@ LIMIT 1;";
             if (cloudAuthService == null)
             {
                 CloudAccountStatusText.Text =
-                    "إعدادات الاتصال السحابي غير مكتملة.";
+                    "لم يتم إعداد مشروع Supabase لهذا المستخدم بعد. اضغط «إعداد مشروع Supabase» لإدخال رابط مشروعك والمفتاح العام. يمكنك استخدام الصيدلية محليًا دون إعداد السحابة.";
 
                 CloudSignUpButton.IsEnabled = false;
                 CloudSignInButton.IsEnabled = false;
@@ -430,6 +485,10 @@ LIMIT 1;";
                 CloudLinkPharmacyButton.IsEnabled = false;
                 return;
             }
+
+            CloudSignUpButton.IsEnabled = !cloudOperationInProgress;
+            CloudSignInButton.IsEnabled = !cloudOperationInProgress;
+            CloudSignOutButton.IsEnabled = !cloudOperationInProgress;
 
             SupabaseOwnerSession session =
                 cloudAuthService.LoadSession();
@@ -491,7 +550,7 @@ LIMIT 1;";
             if (cloudAuthService == null)
             {
                 MessageBox.Show(
-                    "إعدادات Supabase غير مكتملة في ملف App.config.",
+                    "لم يتم إعداد مشروع Supabase. اضغط زر «إعداد مشروع Supabase» أولًا.",
                     "إعدادات الحساب السحابي",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
@@ -518,6 +577,7 @@ LIMIT 1;";
                 !isBusy &&
                 cloudPharmacyService != null &&
                 IsCurrentUserManager() &&
+                cloudAuthService != null &&
                 cloudAuthService.LoadSession() != null;
 
             if (isBusy)
