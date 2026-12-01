@@ -314,46 +314,46 @@ namespace Ocore.desktop.Views
         #region Customers
 
         private void ManageCustomersButton_Click(
-    object sender,
-    RoutedEventArgs e)
+            object sender,
+            RoutedEventArgs e)
         {
             try
             {
-                Customer selectedCustomer = GetSelectedCustomer();
+                Customer createdCustomer = ShowAddCustomerDialog();
 
-                int? selectedCustomerId =
-                    selectedCustomer != null
-                        ? (int?)selectedCustomer.Id
-                        : null;
+                if (createdCustomer == null)
+                    return;
 
-                var window =
-                    new CustomersManagementWindow(currentUserId);
-
-                window.Owner = this;
-                window.ShowDialog();
-
-                // إعادة تحميل العملاء بعد إغلاق شاشة الإدارة.
+                // إعادة تحميل القائمة ثم اختيار العميل الجديد تلقائيًا.
                 LoadCustomers();
 
-                // استعادة العميل السابق إن كان ما زال نشطًا.
-                if (selectedCustomerId.HasValue &&
-                    allCustomers != null)
+                if (allCustomers != null)
                 {
-                    Customer customer = allCustomers.FirstOrDefault(
-                        x => x.Id == selectedCustomerId.Value);
+                    Customer savedCustomer = allCustomers.FirstOrDefault(
+                        x => x.Id == createdCustomer.Id);
 
-                    if (customer != null)
+                    if (savedCustomer != null)
                     {
-                        CustomerComboBox.SelectedItem = customer;
+                        CustomerComboBox.SelectedItem = savedCustomer;
+                        DeliveryPhoneTextBox.Text =
+                            savedCustomer.Phone ?? string.Empty;
+                        DeliveryAddressTextBox.Text =
+                            savedCustomer.Address ?? string.Empty;
                     }
                 }
 
                 UpdateGrandTotal();
+
+                MessageBox.Show(
+                    "تم تسجيل العميل وإضافته إلى قائمة العملاء.",
+                    "تمت إضافة العميل",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
             }
             catch (UnauthorizedAccessException ex)
             {
                 MessageBox.Show(
-                    "ليس لديك صلاحية إدارة العملاء.\n\n" + ex.Message,
+                    "ليس لديك صلاحية إضافة عميل جديد.\n\n" + ex.Message,
                     "صلاحيات العملاء",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
@@ -361,10 +361,259 @@ namespace Ocore.desktop.Views
             catch (Exception ex)
             {
                 Ocore.desktop.ErrorDialog.Show(
-                    "فتح إدارة العملاء",
+                    "إضافة عميل جديد من صفحة الدليفري",
                     ex);
             }
         }
+
+        private Customer ShowAddCustomerDialog()
+        {
+            Customer createdCustomer = null;
+
+            Window dialog = new Window
+            {
+                Title = "إضافة عميل جديد",
+                Width = 470,
+                Height = 690,
+                MinWidth = 430,
+                MinHeight = 600,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ResizeMode = ResizeMode.CanResize,
+                FlowDirection = FlowDirection.RightToLeft,
+                Background = System.Windows.Media.Brushes.White,
+                Owner = this
+            };
+
+            Grid root = new Grid
+            {
+                Margin = new Thickness(16)
+            };
+
+            root.RowDefinitions.Add(new RowDefinition
+            {
+                Height = GridLength.Auto
+            });
+            root.RowDefinitions.Add(new RowDefinition
+            {
+                Height = new GridLength(1, GridUnitType.Star)
+            });
+            root.RowDefinitions.Add(new RowDefinition
+            {
+                Height = GridLength.Auto
+            });
+
+            TextBlock heading = new TextBlock
+            {
+                Text = "بيانات العميل الجديد",
+                FontSize = 19,
+                FontWeight = FontWeights.Bold,
+                Foreground = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(24, 63, 54)),
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            Grid.SetRow(heading, 0);
+            root.Children.Add(heading);
+
+            StackPanel fields = new StackPanel
+            {
+                Margin = new Thickness(0, 0, 4, 0)
+            };
+
+            TextBox nameBox = CreateCustomerDialogTextBox();
+            TextBox phoneBox = CreateCustomerDialogTextBox();
+            TextBox houseNumberBox = CreateCustomerDialogTextBox();
+            TextBox streetBox = CreateCustomerDialogTextBox();
+            TextBox areaBox = CreateCustomerDialogTextBox();
+            TextBox floorBox = CreateCustomerDialogTextBox();
+            TextBox apartmentBox = CreateCustomerDialogTextBox();
+            TextBox notesBox = CreateCustomerDialogTextBox();
+            notesBox.Height = 58;
+            notesBox.AcceptsReturn = true;
+            notesBox.TextWrapping = TextWrapping.Wrap;
+            notesBox.VerticalContentAlignment = VerticalAlignment.Top;
+
+            AddCustomerDialogField(fields, "اسم العميل *", nameBox);
+            AddCustomerDialogField(fields, "رقم الهاتف *", phoneBox);
+            AddCustomerDialogField(fields, "رقم المنزل", houseNumberBox);
+            AddCustomerDialogField(fields, "الشارع *", streetBox);
+            AddCustomerDialogField(fields, "المنطقة *", areaBox);
+            AddCustomerDialogField(fields, "الدور", floorBox);
+            AddCustomerDialogField(fields, "الشقة", apartmentBox);
+            AddCustomerDialogField(fields, "ملاحظات", notesBox);
+
+            ScrollViewer scrollViewer = new ScrollViewer
+            {
+                Content = fields,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            };
+            Grid.SetRow(scrollViewer, 1);
+            root.Children.Add(scrollViewer);
+
+            StackPanel buttons = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 12, 0, 0)
+            };
+
+            Button saveButton = new Button
+            {
+                Content = "حفظ العميل",
+                Width = 125,
+                Height = 36,
+                Margin = new Thickness(0, 0, 8, 0),
+                Background = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(36, 107, 88)),
+                Foreground = System.Windows.Media.Brushes.White,
+                FontWeight = FontWeights.Bold,
+                BorderThickness = new Thickness(0),
+                IsDefault = true
+            };
+
+            Button cancelButton = new Button
+            {
+                Content = "إلغاء",
+                Width = 95,
+                Height = 36,
+                IsCancel = true
+            };
+
+            saveButton.Click += (s, e) =>
+            {
+                string customerName = (nameBox.Text ?? string.Empty).Trim();
+                string customerPhone = (phoneBox.Text ?? string.Empty).Trim();
+                string street = (streetBox.Text ?? string.Empty).Trim();
+                string area = (areaBox.Text ?? string.Empty).Trim();
+
+                if (string.IsNullOrWhiteSpace(customerName))
+                {
+                    MessageBox.Show(
+                        "أدخل اسم العميل.",
+                        "بيانات مطلوبة",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    nameBox.Focus();
+                    return;
+                }
+
+                if (string.IsNullOrWhiteSpace(customerPhone))
+                {
+                    MessageBox.Show(
+                        "أدخل رقم هاتف العميل.",
+                        "بيانات مطلوبة",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    phoneBox.Focus();
+                    return;
+                }
+
+                if (string.IsNullOrWhiteSpace(street) ||
+                    string.IsNullOrWhiteSpace(area))
+                {
+                    MessageBox.Show(
+                        "أدخل الشارع والمنطقة لاستكمال عنوان التوصيل.",
+                        "العنوان التفصيلي مطلوب",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    streetBox.Focus();
+                    return;
+                }
+
+                string normalizedPhone =
+                    NormalizeCustomerPhone(customerPhone);
+
+                Customer duplicate = allCustomers == null
+                    ? null
+                    : allCustomers.FirstOrDefault(x =>
+                        NormalizeCustomerPhone(x.Phone) == normalizedPhone);
+
+                if (duplicate != null)
+                {
+                    MessageBox.Show(
+                        "رقم الهاتف مسجل بالفعل للعميل: " +
+                        duplicate.Name +
+                        ". أغلق نافذة الإضافة وابحث عن العميل من القائمة.",
+                        "العميل مسجل بالفعل",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                    return;
+                }
+
+                Customer customer = new Customer
+                {
+                    Name = customerName,
+                    Phone = customerPhone,
+                    HouseNumber = (houseNumberBox.Text ?? string.Empty).Trim(),
+                    Street = street,
+                    Area = area,
+                    Floor = (floorBox.Text ?? string.Empty).Trim(),
+                    Apartment = (apartmentBox.Text ?? string.Empty).Trim(),
+                    Notes = (notesBox.Text ?? string.Empty).Trim()
+                };
+
+                try
+                {
+                    createdCustomer =
+                        customerService.AddCustomer(currentUserId, customer);
+
+                    dialog.DialogResult = true;
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        ex.Message,
+                        "تعذر حفظ العميل",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                }
+            };
+
+            buttons.Children.Add(saveButton);
+            buttons.Children.Add(cancelButton);
+            Grid.SetRow(buttons, 2);
+            root.Children.Add(buttons);
+
+            dialog.Content = root;
+            dialog.ShowDialog();
+
+            return createdCustomer;
+        }
+
+        private TextBox CreateCustomerDialogTextBox()
+        {
+            return new TextBox
+            {
+                Height = 32,
+                FontSize = 13,
+                Padding = new Thickness(7, 4, 7, 4),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 3, 0, 0)
+            };
+        }
+
+        private void AddCustomerDialogField(
+            Panel parent,
+            string label,
+            TextBox textBox)
+        {
+            StackPanel field = new StackPanel
+            {
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+
+            field.Children.Add(new TextBlock
+            {
+                Text = label,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(45, 66, 60))
+            });
+
+            field.Children.Add(textBox);
+            parent.Children.Add(field);
+        }
+
         private void LoadCustomers()
         {
             isLoadingCustomers = true;
