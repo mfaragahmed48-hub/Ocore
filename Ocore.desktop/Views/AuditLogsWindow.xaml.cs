@@ -17,7 +17,6 @@ namespace Ocore.desktop.Views
         private readonly PermissionService permissionService;
 
         private readonly int currentUserId;
-        private readonly string currentRole;
 
         private List<AuditLog> allLogs =
             new List<AuditLog>();
@@ -30,12 +29,11 @@ namespace Ocore.desktop.Views
             InitializeComponent();
 
             currentUserId = userId;
-            currentRole = role;
 
             permissionService = new PermissionService();
 
             if (!permissionService.HasPermission(
-                currentRole,
+                currentUserId,
                 "Audit.View"))
             {
                 MessageBox.Show(
