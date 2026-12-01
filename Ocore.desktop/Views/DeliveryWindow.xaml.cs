@@ -851,6 +851,9 @@ namespace Ocore.desktop.Views
 
         private double CalculateSubtotal()
         {
+            if (invoiceItems == null || invoiceItems.Count == 0)
+                return 0;
+
             return RoundMoney(
                 invoiceItems.Sum(x => x.Total));
         }
@@ -1346,6 +1349,10 @@ namespace Ocore.desktop.Views
 
         private void UpdateGrandTotal()
         {
+            // أحداث الواجهة قد تعمل أثناء InitializeComponent قبل اكتمال تحميل النافذة.
+            if (!IsLoaded || invoiceItems == null)
+                return;
+
             double subtotal = CalculateSubtotal();
 
             GrandTotalText.Text =
