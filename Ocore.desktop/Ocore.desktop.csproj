@@ -187,6 +187,7 @@
     <Compile Include="Services\ShiftClosurePrintingService.cs" />
     <Compile Include="Services\ShiftHandoverService.cs" />
     <Compile Include="Services\ShiftService.cs" />
+    <Compile Include="Services\SupabaseAuthService.cs" />
     <Compile Include="Services\TaxCalculationService.cs" />
     <Compile Include="Services\ThermalReceiptDocumentBuilder.cs" />
     <Compile Include="Views\AddProductsBulkWindow.xaml.cs">
