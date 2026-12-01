@@ -55,7 +55,7 @@ namespace Ocore.desktop.Views
         {
             try
             {
-                allLogs = auditLogService.GetAllLogs();
+                allLogs = auditLogService.GetAllLogs(currentUserId);
                 FilterLogs();
             }
             catch (Exception ex)
