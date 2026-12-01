@@ -1396,6 +1396,7 @@ VALUES
 ('Products.Delete', 'حذف صنف', 'الأصناف'),
 
 ('Inventory.View', 'عرض المخزون', 'المخزون'),
+('Inventory.ExpiryAlerts.View', 'عرض تنبيهات صلاحية المخزون', 'المخزون'),
 ('Inventory.Edit', 'تعديل المخزون', 'المخزون'),
 
 ('Purchases.View', 'عرض المشتريات', 'المشتريات'),
@@ -1407,8 +1408,6 @@ VALUES
 ('Users.Edit', 'تعديل المستخدمين', 'المستخدمون'),
 
 ('Reports.View', 'عرض التقارير', 'التقارير'),
-('Reports.Sales.View', 'عرض تقارير المبيعات', 'التقارير'),
-('Kpi.View', 'عرض مؤشرات الأداء KPI', 'التقارير'),
 ('Settings.Edit', 'تعديل الإعدادات', 'النظام'),
 ('Backup.Create', 'إنشاء نسخة احتياطية', 'النسخ الاحتياطي'),
 ('Backup.Restore', 'استعادة نسخة احتياطية', 'النسخ الاحتياطي'),
@@ -1436,6 +1435,7 @@ WHERE PermissionCode IN (
     'Sales.Discount',
     'Products.View',
     'Inventory.View',
+    'Inventory.ExpiryAlerts.View',
     'Purchases.View',
     'Reports.View'
 );
