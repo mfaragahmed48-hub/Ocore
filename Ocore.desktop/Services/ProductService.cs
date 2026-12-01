@@ -200,7 +200,8 @@ namespace Ocore.desktop.Services
             SQLiteConnection connection,
             int currentUserId)
         {
-            GetActiveUserRole(connection, currentUserId);
+            string role = GetActiveUserRole(
+                connection, currentUserId);
 
             if (!permissionService.HasPermission(
                 currentUserId, "Products.Create"))
@@ -210,23 +211,20 @@ namespace Ocore.desktop.Services
             }
         }
 
-        private void CheckPermission(
-            int currentUserId,
-            string permissionCode,
-            string errorMessage)
+        private void CheckManagerPermission(
+            SQLiteConnection connection,
+            int currentUserId)
         {
-            if (currentUserId <= 0)
-            {
-                throw new UnauthorizedAccessException(
-                    "يجب تسجيل الدخول لتنفيذ هذه العملية.");
-            }
+            string role = GetActiveUserRole(
+                connection, currentUserId);
 
-            if (!permissionService.HasPermission(
-                currentUserId,
-                permissionCode))
+            if (!string.Equals(
+                role,
+                "Manager",
+                StringComparison.OrdinalIgnoreCase))
             {
                 throw new UnauthorizedAccessException(
-                    errorMessage);
+                    "هذه العملية متاحة للمدير فقط.");
             }
         }
 
@@ -289,7 +287,7 @@ namespace Ocore.desktop.Services
             {
                 connection.Open();
 
-                GetActiveUserRole(connection, currentUserId);
+                string role = GetActiveUserRole(connection, currentUserId);
 
                 if (!permissionService.HasPermission(currentUserId, "Products.View"))
                 {
@@ -422,7 +420,8 @@ ORDER BY p.Name;";
             {
                 connection.Open();
 
-                GetActiveUserRole(connection, currentUserId);
+                string role = GetActiveUserRole(
+                    connection, currentUserId);
 
                 if (!permissionService.HasPermission(
                     currentUserId, "Products.View"))
@@ -551,7 +550,9 @@ ORDER BY p.Name;";
             {
                 connection.Open();
 
-                GetActiveUserRole(connection, currentUserId);
+                string role = GetActiveUserRole(
+                    connection,
+                    currentUserId);
 
                 if (!permissionService.HasPermission(
                     currentUserId,
@@ -580,7 +581,8 @@ ORDER BY p.Name;";
             {
                 connection.Open();
 
-                GetActiveUserRole(connection, currentUserId);
+                string role = GetActiveUserRole(
+                    connection, currentUserId);
 
                 if (!permissionService.HasPermission(
                     currentUserId, "Sales.SearchProducts"))
@@ -748,7 +750,8 @@ ORDER BY p.Name;";
             {
                 connection.Open();
 
-                GetActiveUserRole(connection, currentUserId);
+                string role = GetActiveUserRole(
+                    connection, currentUserId);
 
                 if (!permissionService.HasPermission(
                     currentUserId, "Sales.SearchProducts"))
@@ -1067,7 +1070,8 @@ ORDER BY Name;";
                 {
                     try
                     {
-                        GetActiveUserRole(connection, currentUserId);
+                        string role = GetActiveUserRole(
+                            connection, currentUserId);
 
                         if (!permissionService.HasPermission(
                             currentUserId, "Products.Create"))
@@ -1350,12 +1354,9 @@ ORDER BY Name;";
                 {
                     try
                     {
-                        GetActiveUserRole(connection, currentUserId);
-
-                        bool hasEditPermission =
-                            permissionService.HasPermission(
-                                currentUserId,
-                                "Products.Edit");
+                        bool hasEditPermission = permissionService.HasPermission(
+                            currentUserId,
+                            "Products.Edit");
 
                         if (!hasEditPermission)
                         {
@@ -1620,8 +1621,6 @@ ORDER BY Name;";
                 {
                     try
                     {
-                        GetActiveUserRole(connection, currentUserId);
-
                         bool hasEditPermission =
                             permissionService.HasPermission(
                                 currentUserId,
@@ -1759,7 +1758,7 @@ ORDER BY Name;";
                 {
                     try
                     {
-                        CheckPermission(currentUserId, "Products.SetDiscountLimit", "ليس لديك صلاحية تعديل الحد الأقصى للخصم.");
+                        CheckManagerPermission(connection, currentUserId);
 
                         string productName;
                         double oldMaxDiscountPercentage;
@@ -1881,7 +1880,7 @@ ORDER BY Name;";
                 {
                     try
                     {
-                        CheckPermission(currentUserId, "Products.Edit", "ليس لديك صلاحية تعديل الحد الأدنى للمخزون.");
+                        CheckManagerPermission(connection, currentUserId);
 
                         string productName;
                         double oldMinimumStockLevel;
@@ -1988,7 +1987,7 @@ ORDER BY Name;";
                 {
                     try
                     {
-                        CheckPermission(currentUserId, "Products.Delete", "ليس لديك صلاحية أرشفة الأصناف.");
+                        CheckManagerPermission(connection, currentUserId);
 
                         string productName;
 
@@ -2055,7 +2054,7 @@ ORDER BY Name;";
                 {
                     try
                     {
-                        CheckPermission(currentUserId, "Products.Delete", "ليس لديك صلاحية حذف الأصناف.");
+                        CheckManagerPermission(connection, currentUserId);
 
                         string productName;
 
