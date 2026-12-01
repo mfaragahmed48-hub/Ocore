@@ -497,23 +497,57 @@ namespace Ocore.desktop.Services
                 string responseText = await response.Content.ReadAsStringAsync()
                     .ConfigureAwait(false);
 
+                GoogleOAuthTokenResponse tokenResponse = null;
+
+                try
+                {
+                    using (var stream = new MemoryStream(
+                        Encoding.UTF8.GetBytes(responseText)))
+                    {
+                        var serializer =
+                            new DataContractJsonSerializer(
+                                typeof(GoogleOAuthTokenResponse));
+
+                        tokenResponse = serializer.ReadObject(stream)
+                            as GoogleOAuthTokenResponse;
+                    }
+                }
+                catch (SerializationException)
+                {
+                    // Keep the HTTP status as the fallback diagnostic.
+                }
+
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new InvalidOperationException(
-                        "رفضت Google إكمال ربط الحساب. رمز الاستجابة: " +
-                        (int)response.StatusCode);
+                    string googleError = tokenResponse == null
+                        ? null
+                        : tokenResponse.Error;
+
+                    string googleDescription = tokenResponse == null
+                        ? null
+                        : tokenResponse.ErrorDescription;
+
+                    var message = new StringBuilder(
+                        "رفضت Google إكمال ربط الحساب. رمز الاستجابة: ");
+
+                    message.Append((int)response.StatusCode);
+
+                    if (!string.IsNullOrWhiteSpace(googleError))
+                    {
+                        message.Append(". رمز خطأ Google: ");
+                        message.Append(googleError);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(googleDescription))
+                    {
+                        message.Append(". تفاصيل Google: ");
+                        message.Append(googleDescription);
+                    }
+
+                    throw new InvalidOperationException(message.ToString());
                 }
 
-                using (var stream = new MemoryStream(
-                    Encoding.UTF8.GetBytes(responseText)))
-                {
-                    var serializer =
-                        new DataContractJsonSerializer(
-                            typeof(GoogleOAuthTokenResponse));
-
-                    return serializer.ReadObject(stream)
-                        as GoogleOAuthTokenResponse;
-                }
+                return tokenResponse;
             }
         }
     }
