@@ -19,8 +19,16 @@ namespace Ocore.desktop.Services
                 "Data Source=" + database.GetDatabasePath() + ";Version=3;";
         }
 
-        public List<AuditLog> GetAllLogs()
+        public List<AuditLog> GetAllLogs(int userId)
         {
+            if (userId <= 0)
+                throw new UnauthorizedAccessException("معرّف المستخدم غير صالح.");
+
+            var permissionService = new PermissionService();
+            if (!permissionService.HasPermission(userId, "Audit.View"))
+                throw new UnauthorizedAccessException(
+                    "ليس لديك صلاحية عرض سجل النشاطات.");
+
             var logs = new List<AuditLog>();
 
             using (var connection =
