@@ -290,11 +290,11 @@ namespace Ocore.desktop.Services
                             out role);
 
                         ValidatePermission(
-                            connection,
-                            transaction,
-                            role,
-                            "Customers.CollectPayment",
-                            "ليس لديك صلاحية تحصيل مديونية العملاء.");
+     connection,
+     transaction,
+     currentUserId,
+     "Customers.CollectPayment",
+     "ليس لديك صلاحية تحصيل مديونية العملاء.");
 
                         EnsureCustomerExists(
                             connection,
