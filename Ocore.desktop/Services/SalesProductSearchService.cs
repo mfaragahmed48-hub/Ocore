@@ -270,31 +270,8 @@ WHERE IsActive = 1
             {
                 connection.Open();
 
-                string role;
-
-                using (var command = new SQLiteCommand(
-                    @"SELECT Role
-                      FROM Users
-                      WHERE Id = @UserId
-                        AND IsActive = 1;",
-                    connection))
-                {
-                    command.Parameters.AddWithValue(
-                        "@UserId", currentUserId);
-
-                    object value = command.ExecuteScalar();
-
-                    if (value == null)
-                    {
-                        throw new UnauthorizedAccessException(
-                            "المستخدم غير موجود أو حسابه غير نشط.");
-                    }
-
-                    role = Convert.ToString(value);
-                }
-
                 if (!permissionService.HasPermission(
-                    role,
+                    currentUserId,
                     "Sales.SearchProducts"))
                 {
                     throw new UnauthorizedAccessException(
