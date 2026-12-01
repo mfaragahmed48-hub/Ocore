@@ -233,17 +233,23 @@ namespace Ocore.desktop.Services
             SaleInvoiceDetails invoice)
         {
             string pharmacyName =
-                settings == null ||
-                string.IsNullOrWhiteSpace(settings.PharmacyName)
-                    ? "O CORE"
-                    : settings.PharmacyName.Trim();
+                settings == null
+                    ? string.Empty
+                    : (settings.PharmacyName ?? string.Empty).Trim();
 
-            AddParagraph(
-                pharmacyName,
-                ReceiptFontSize,
-                FontWeights.Normal,
-                TextAlignment.Center,
-                1);
+            if (!string.IsNullOrWhiteSpace(pharmacyName) &&
+                !string.Equals(
+                    pharmacyName,
+                    "O CORE",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                AddParagraph(
+                    pharmacyName,
+                    ReceiptFontSize,
+                    FontWeights.Normal,
+                    TextAlignment.Center,
+                    1);
+            }
 
             string cashierName =
                 string.IsNullOrWhiteSpace(invoice.EmployeeName)
@@ -285,11 +291,6 @@ namespace Ocore.desktop.Services
                         ? "عميل نقدي"
                         : invoice.CustomerName.Trim();
 
-            // رقم الفاتورة في أقصى اليمين والعميل بجواره في نفس الصف.
-            AddInvoiceInfoRow(
-                "رقم الفاتورة: " + invoiceNumber,
-                "العميل: " + customerName);
-
             string dateText =
                 invoice.CreatedAt == DateTime.MinValue
                     ? "-"
@@ -297,7 +298,12 @@ namespace Ocore.desktop.Services
                         "dd/MM/yyyy HH:mm",
                         culture);
 
+            // يظهر التاريخ أولاً، ثم رقم الفاتورة واسم العميل.
             AddLabelValue("التاريخ", dateText);
+
+            AddInvoiceInfoRow(
+                "رقم الفاتورة: " + invoiceNumber,
+                "العميل: " + customerName);
 
             if (invoice.IsDelivery)
             {
@@ -572,12 +578,8 @@ namespace Ocore.desktop.Services
 
             AddHorizontalRule();
 
-            string paymentDescription =
-                "حالة السداد: " + GetPaymentStatus(invoice.PaymentStatus) +
-                " | الدفع: " + GetPaymentMethodsSummary(invoice);
-
             AddSummaryRow(
-                paymentDescription,
+                "طريقة الدفع: " + GetPaymentMethodsSummary(invoice),
                 "صافي المطلوب: " + FormatNumber(netTotal));
         }
 
@@ -764,29 +766,6 @@ namespace Ocore.desktop.Services
                     return string.IsNullOrWhiteSpace(method)
                         ? "-"
                         : method;
-            }
-        }
-
-        private string GetPaymentStatus(string status)
-        {
-            switch ((status ?? "").Trim())
-            {
-                case "Paid":
-                    return "مدفوع بالكامل";
-
-                case "Partial":
-                    return "مدفوع جزئيًا";
-
-                case "Unpaid":
-                    return "غير مدفوع";
-
-                case "Legacy":
-                    return "فاتورة قديمة";
-
-                default:
-                    return string.IsNullOrWhiteSpace(status)
-                        ? "غير محدد"
-                        : status;
             }
         }
 
