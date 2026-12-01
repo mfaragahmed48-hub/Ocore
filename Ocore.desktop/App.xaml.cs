@@ -1,14 +1,18 @@
 ﻿
 using System;
+using System.Collections.Generic;
+using System.Configuration;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.Win32;
 using Ocore.desktop.Data;
+using Ocore.desktop.Services;
 
 namespace Ocore.desktop
 {
@@ -22,6 +26,7 @@ namespace Ocore.desktop
         private static bool ownsMutex;
 
         private MainWindow mainWindow;
+        private bool callbackProcessing;
 
         public App()
         {
@@ -140,6 +145,7 @@ namespace Ocore.desktop
             }
         }
 
+        // التحقق من شكل رابط العودة قبل التعامل معه.
         private static bool IsValidOAuthCallback(string callbackUrl)
         {
             if (string.IsNullOrWhiteSpace(callbackUrl))
@@ -169,11 +175,19 @@ namespace Ocore.desktop
                 string.Equals(
                     uri.AbsolutePath,
                     "/callback",
-                    StringComparison.OrdinalIgnoreCase);
+                    StringComparison.OrdinalIgnoreCase)
+                &&
+                string.IsNullOrEmpty(uri.UserInfo)
+                &&
+                string.IsNullOrEmpty(uri.Fragment);
         }
 
-        private void HandleOAuthCallback(string callbackUrl)
+        // استقبال الرابط والتحقق من الرمز والحالة.
+        private async void HandleOAuthCallback(string callbackUrl)
         {
+            if (callbackProcessing)
+                return;
+
             if (!IsValidOAuthCallback(callbackUrl))
             {
                 MessageBox.Show(
@@ -185,23 +199,182 @@ namespace Ocore.desktop
                 return;
             }
 
-            if (mainWindow != null)
-            {
-                if (mainWindow.WindowState == WindowState.Minimized)
-                    mainWindow.WindowState = WindowState.Normal;
+            callbackProcessing = true;
 
-                mainWindow.Activate();
+            try
+            {
+                ActivateMainWindow();
+
+                Dictionary<string, string> parameters =
+                    ParseCallbackQuery(new Uri(callbackUrl).Query);
+
+                string authError;
+                if (parameters.TryGetValue("error_description", out authError) ||
+                    parameters.TryGetValue("error", out authError))
+                {
+                    MessageBox.Show(
+                        string.IsNullOrWhiteSpace(authError)
+                            ? "لم تكتمل عملية التحقق من البريد الإلكتروني."
+                            : authError,
+                        "O CORE - تعذر التحقق",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+
+                    return;
+                }
+
+                string authCode;
+                string returnedState;
+
+                if (!parameters.TryGetValue("code", out authCode) ||
+                    !parameters.TryGetValue("state", out returnedState))
+                {
+                    throw new SupabaseAuthException(
+                        "رابط العودة لا يحتوي على بيانات التحقق المطلوبة.");
+                }
+
+                if (string.IsNullOrWhiteSpace(authCode) ||
+                    string.IsNullOrWhiteSpace(returnedState))
+                {
+                    throw new SupabaseAuthException(
+                        "رمز التحقق أو بيانات الحالة غير صالحة.");
+                }
+
+                string supabaseUrl =
+                    ConfigurationManager.AppSettings["SupabaseUrl"];
+
+                string publishableKey =
+                    ConfigurationManager.AppSettings["SupabasePublishableKey"];
+
+                if (string.IsNullOrWhiteSpace(supabaseUrl) ||
+                    string.IsNullOrWhiteSpace(publishableKey))
+                {
+                    throw new InvalidOperationException(
+                        "إعدادات Supabase غير مكتملة في ملف App.config.");
+                }
+
+                var authService = new SupabaseAuthService(
+                    supabaseUrl,
+                    publishableKey);
+
+                SupabaseAuthResult result =
+                    await authService.ExchangeCodeForSessionAsync(
+                        authCode,
+                        returnedState);
+
+                if (result == null ||
+                    string.IsNullOrWhiteSpace(result.access_token) ||
+                    string.IsNullOrWhiteSpace(result.refresh_token))
+                {
+                    throw new SupabaseAuthException(
+                        "لم يتم إنشاء جلسة سحابية صالحة.");
+                }
+
+                MessageBox.Show(
+                    "تم تأكيد البريد الإلكتروني وربط الحساب السحابي بنجاح.",
+                    "O CORE - تأكيد الحساب",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (SupabaseAuthException ex)
+            {
+                MessageBox.Show(
+                    ex.Message,
+                    "O CORE - التحقق من الحساب",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+            catch (Exception ex)
+            {
+                ErrorDialog.Show(
+                    "إكمال تسجيل الدخول السحابي",
+                    ex);
+            }
+            finally
+            {
+                callbackProcessing = false;
+            }
+        }
+
+        // استخراج معاملات الرابط مع رفض المعاملات المكررة.
+        private static Dictionary<string, string> ParseCallbackQuery(
+            string query)
+        {
+            var parameters = new Dictionary<string, string>(
+                StringComparer.OrdinalIgnoreCase);
+
+            if (string.IsNullOrWhiteSpace(query))
+                return parameters;
+
+            string rawQuery = query.StartsWith("?")
+                ? query.Substring(1)
+                : query;
+
+            if (rawQuery.Length > 8192)
+                throw new SupabaseAuthException(
+                    "رابط العودة أكبر من الحجم المسموح.");
+
+            string[] pairs = rawQuery.Split('&');
+
+            foreach (string pair in pairs)
+            {
+                if (string.IsNullOrWhiteSpace(pair))
+                    continue;
+
+                int separator = pair.IndexOf('=');
+
+                string rawKey = separator >= 0
+                    ? pair.Substring(0, separator)
+                    : pair;
+
+                string rawValue = separator >= 0
+                    ? pair.Substring(separator + 1)
+                    : string.Empty;
+
+                string key = DecodeQueryValue(rawKey);
+                string value = DecodeQueryValue(rawValue);
+
+                if (string.IsNullOrWhiteSpace(key))
+                    throw new SupabaseAuthException(
+                        "رابط العودة يحتوي على معامل غير صالح.");
+
+                if (key.Length > 100 || value.Length > 4096)
+                    throw new SupabaseAuthException(
+                        "بيانات رابط العودة غير صالحة.");
+
+                if (parameters.ContainsKey(key))
+                    throw new SupabaseAuthException(
+                        "رابط العودة يحتوي على معاملات مكررة.");
+
+                parameters.Add(key, value);
             }
 
-            // سيتم تفعيل تبادل رمز التحقق في المرحلة التالية.
-            // لا نقبل أو نحفظ أي رموز وصول في هذه المرحلة.
-            MessageBox.Show(
-                "تم استقبال رابط العودة إلى Ocore بنجاح.\n\n" +
-                "استقبال رمز التحقق وتسجيل الدخول السحابي " +
-                "سيتم تفعيله في الخطوة التالية.",
-                "O CORE - رابط العودة",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            return parameters;
+        }
+
+        private static string DecodeQueryValue(string value)
+        {
+            try
+            {
+                return Uri.UnescapeDataString(
+                    (value ?? string.Empty).Replace("+", " "));
+            }
+            catch (UriFormatException)
+            {
+                throw new SupabaseAuthException(
+                    "رابط العودة يحتوي على ترميز غير صالح.");
+            }
+        }
+
+        private void ActivateMainWindow()
+        {
+            if (mainWindow == null)
+                return;
+
+            if (mainWindow.WindowState == WindowState.Minimized)
+                mainWindow.WindowState = WindowState.Normal;
+
+            mainWindow.Activate();
         }
 
         private void StartPipeServer()
@@ -242,7 +415,6 @@ namespace Ocore.desktop
                 }
                 catch (Exception)
                 {
-                    // يتوقف المستمع عند إغلاق البرنامج.
                     if (!ownsMutex)
                         break;
                 }
@@ -288,22 +460,22 @@ namespace Ocore.desktop
 
         protected override void OnExit(ExitEventArgs e)
         {
+            if (ownsMutex && applicationMutex != null)
+            {
+                try
+                {
+                    applicationMutex.ReleaseMutex();
+                }
+                catch
+                {
+                    // تجاهل خطأ تحرير Mutex أثناء الإغلاق.
+                }
+            }
+
             ownsMutex = false;
 
             if (applicationMutex != null)
             {
-                if (ownsMutex)
-                {
-                    try
-                    {
-                        applicationMutex.ReleaseMutex();
-                    }
-                    catch
-                    {
-                        // تجاهل خطأ تحرير Mutex أثناء الإغلاق.
-                    }
-                }
-
                 applicationMutex.Dispose();
                 applicationMutex = null;
             }
