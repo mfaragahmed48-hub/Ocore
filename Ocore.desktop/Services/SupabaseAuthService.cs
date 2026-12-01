@@ -15,10 +15,14 @@ namespace Ocore.desktop.Services
     {
         private static readonly HttpClient Http = CreateHttpClient();
 
+        private const string RedirectUri = "ocore://auth/callback";
+        private const int PkceValidityMinutes = 15;
+
         private readonly string projectUrl;
         private readonly string publishableKey;
         private readonly string sessionDirectory;
         private readonly string sessionFile;
+        private readonly string pendingPkceFile;
 
         public SupabaseAuthService(
             string projectUrl,
@@ -42,6 +46,10 @@ namespace Ocore.desktop.Services
             sessionFile = Path.Combine(
                 sessionDirectory,
                 "owner-session.bin");
+
+            pendingPkceFile = Path.Combine(
+                sessionDirectory,
+                "pending-pkce.bin");
         }
 
         private static HttpClient CreateHttpClient()
@@ -55,6 +63,7 @@ namespace Ocore.desktop.Services
             };
         }
 
+        // تسجيل الدخول بالبريد وكلمة المرور.
         public async Task<SupabaseAuthResult> SignInAsync(
             string email,
             string password)
@@ -84,32 +93,107 @@ namespace Ocore.desktop.Services
             return result;
         }
 
+        // إنشاء حساب جديد باستخدام PKCE.
         public async Task<SupabaseAuthResult> SignUpAsync(
             string email,
             string password)
         {
             ValidateCredentials(email, password);
 
-            var request = new SupabaseSignInRequest
+            string verifier = GenerateCodeVerifier();
+            string challenge = GenerateCodeChallenge(verifier);
+
+            // نحفظ المفتاح قبل إرسال طلب التسجيل.
+            SavePendingPkce(verifier);
+
+            var request = new SupabaseSignUpRequest
             {
                 email = email.Trim(),
-                password = password
+                password = password,
+                code_challenge = challenge,
+                code_challenge_method = "s256"
             };
+
+            string endpoint =
+                "/auth/v1/signup?redirect_to=" +
+                Uri.EscapeDataString(RedirectUri);
 
             SupabaseAuthResult result =
                 await SendAuthRequestAsync<SupabaseAuthResult>(
-                    "/auth/v1/signup",
+                    endpoint,
                     request);
 
+            // بعض إعدادات Supabase قد تعيد جلسة مباشرة.
             if (result != null &&
-                !string.IsNullOrWhiteSpace(result.access_token))
+                !string.IsNullOrWhiteSpace(result.access_token) &&
+                !string.IsNullOrWhiteSpace(result.refresh_token))
             {
                 SaveSession(result, email.Trim());
+                DeletePendingPkce();
             }
 
             return result;
         }
 
+        // استبدال رمز العودة بجلسة دخول بعد تأكيد البريد.
+        public async Task<SupabaseAuthResult> ExchangeCodeForSessionAsync(
+            string authCode)
+        {
+            if (string.IsNullOrWhiteSpace(authCode))
+                throw new ArgumentException(
+                    "رمز التحقق غير موجود.");
+
+            PendingPkceData pending = LoadPendingPkce();
+
+            if (pending == null ||
+                string.IsNullOrWhiteSpace(pending.code_verifier))
+            {
+                throw new SupabaseAuthException(
+                    "لم يتم العثور على بيانات التحقق المحلية. " +
+                    "يرجى بدء التسجيل من جديد.");
+            }
+
+            if (pending.expires_at_utc <= DateTimeOffset.UtcNow)
+            {
+                DeletePendingPkce();
+
+                throw new SupabaseAuthException(
+                    "انتهت صلاحية عملية التحقق. يرجى بدء التسجيل من جديد.");
+            }
+
+            // نحذف بيانات العملية قبل إرسال طلب الاستبدال
+            // لمنع إعادة استخدام نفس العملية من رابط آخر.
+            DeletePendingPkce();
+
+            var request = new SupabasePkceExchangeRequest
+            {
+                auth_code = authCode,
+                code_verifier = pending.code_verifier
+            };
+
+            SupabaseAuthResult result =
+                await SendAuthRequestAsync<SupabaseAuthResult>(
+                    "/auth/v1/token?grant_type=pkce",
+                    request);
+
+            if (result == null ||
+                string.IsNullOrWhiteSpace(result.access_token) ||
+                string.IsNullOrWhiteSpace(result.refresh_token))
+            {
+                throw new SupabaseAuthException(
+                    "لم يتم استلام جلسة صالحة بعد تأكيد البريد.");
+            }
+
+            string email = result.user != null
+                ? result.user.email
+                : null;
+
+            SaveSession(result, email);
+
+            return result;
+        }
+
+        // قراءة الجلسة المحلية المشفرة.
         public SupabaseOwnerSession LoadSession()
         {
             if (!File.Exists(sessionFile))
@@ -148,6 +232,7 @@ namespace Ocore.desktop.Services
                 File.Delete(sessionFile);
         }
 
+        // الحصول على جلسة صالحة وتجديدها عند الحاجة.
         public async Task<SupabaseOwnerSession> GetValidSessionAsync()
         {
             SupabaseOwnerSession session = LoadSession();
@@ -179,11 +264,13 @@ namespace Ocore.desktop.Services
             };
         }
 
+        // تجديد جلسة الدخول.
         public async Task<SupabaseAuthResult> RefreshSessionAsync(
             string refreshToken)
         {
             if (string.IsNullOrWhiteSpace(refreshToken))
-                throw new ArgumentException("Refresh token is required.");
+                throw new ArgumentException(
+                    "Refresh token is required.");
 
             var request = new SupabaseRefreshRequest
             {
@@ -212,6 +299,7 @@ namespace Ocore.desktop.Services
             return result;
         }
 
+        // تسجيل الخروج من الحساب السحابي.
         public async Task SignOutAsync()
         {
             SupabaseOwnerSession session = LoadSession();
@@ -254,6 +342,7 @@ namespace Ocore.desktop.Services
             }
         }
 
+        // إرسال طلب إلى Supabase Auth.
         private async Task<T> SendAuthRequestAsync<T>(
             string endpoint,
             object body)
@@ -293,6 +382,7 @@ namespace Ocore.desktop.Services
             }
         }
 
+        // حفظ جلسة الدخول بتشفير Windows DPAPI.
         private void SaveSession(
             SupabaseAuthResult result,
             string email)
@@ -369,6 +459,115 @@ namespace Ocore.desktop.Services
             }
         }
 
+        // إنشاء Code Verifier عشوائي.
+        private static string GenerateCodeVerifier()
+        {
+            byte[] randomBytes = new byte[32];
+
+            using (var generator = new RNGCryptoServiceProvider())
+            {
+                generator.GetBytes(randomBytes);
+            }
+
+            return Base64UrlEncode(randomBytes);
+        }
+
+        // إنشاء SHA256 Code Challenge.
+        private static string GenerateCodeChallenge(
+            string verifier)
+        {
+            byte[] verifierBytes =
+                Encoding.ASCII.GetBytes(verifier);
+
+            using (SHA256 sha256 = SHA256.Create())
+            {
+                byte[] hash = sha256.ComputeHash(verifierBytes);
+                return Base64UrlEncode(hash);
+            }
+        }
+
+        private static string Base64UrlEncode(byte[] value)
+        {
+            return Convert.ToBase64String(value)
+                .TrimEnd('=')
+                .Replace('+', '-')
+                .Replace('/', '_');
+        }
+
+        // حفظ بيانات PKCE مشفرة محليًا.
+        private void SavePendingPkce(string verifier)
+        {
+            var pending = new PendingPkceData
+            {
+                code_verifier = verifier,
+                expires_at_utc = DateTimeOffset.UtcNow.AddMinutes(
+                    PkceValidityMinutes)
+            };
+
+            byte[] serialized = Serialize(pending);
+
+            byte[] encrypted = ProtectedData.Protect(
+                serialized,
+                null,
+                DataProtectionScope.CurrentUser);
+
+            Directory.CreateDirectory(sessionDirectory);
+
+            string temporaryFile = pendingPkceFile + ".tmp";
+
+            File.WriteAllBytes(temporaryFile, encrypted);
+
+            if (File.Exists(pendingPkceFile))
+                File.Delete(pendingPkceFile);
+
+            File.Move(temporaryFile, pendingPkceFile);
+        }
+
+        // قراءة بيانات PKCE المشفرة.
+        private PendingPkceData LoadPendingPkce()
+        {
+            if (!File.Exists(pendingPkceFile))
+                return null;
+
+            try
+            {
+                byte[] encrypted =
+                    File.ReadAllBytes(pendingPkceFile);
+
+                byte[] decrypted = ProtectedData.Unprotect(
+                    encrypted,
+                    null,
+                    DataProtectionScope.CurrentUser);
+
+                return Deserialize<PendingPkceData>(decrypted);
+            }
+            catch (CryptographicException)
+            {
+                DeletePendingPkce();
+                return null;
+            }
+            catch (SerializationException)
+            {
+                DeletePendingPkce();
+                return null;
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+        }
+
+        private void DeletePendingPkce()
+        {
+            if (File.Exists(pendingPkceFile))
+                File.Delete(pendingPkceFile);
+
+            string temporaryFile = pendingPkceFile + ".tmp";
+
+            if (File.Exists(temporaryFile))
+                File.Delete(temporaryFile);
+        }
+
         private static DateTimeOffset CalculateExpiry(
             long expiresIn)
         {
@@ -384,10 +583,12 @@ namespace Ocore.desktop.Services
             string password)
         {
             if (string.IsNullOrWhiteSpace(email))
-                throw new ArgumentException("البريد الإلكتروني مطلوب.");
+                throw new ArgumentException(
+                    "البريد الإلكتروني مطلوب.");
 
             if (string.IsNullOrWhiteSpace(password))
-                throw new ArgumentException("كلمة المرور مطلوبة.");
+                throw new ArgumentException(
+                    "كلمة المرور مطلوبة.");
         }
 
         private static byte[] Serialize<T>(T value)
@@ -417,7 +618,8 @@ namespace Ocore.desktop.Services
             HttpStatusCode statusCode,
             string responseBody)
         {
-            string message = "حدث خطأ أثناء الاتصال بخدمة Supabase.";
+            string message =
+                "حدث خطأ أثناء الاتصال بخدمة Supabase.";
 
             try
             {
@@ -436,7 +638,7 @@ namespace Ocore.desktop.Services
             }
             catch
             {
-                // Keep the safe generic message.
+                // الاحتفاظ برسالة الخطأ العامة.
             }
 
             return new SupabaseAuthException(
@@ -504,6 +706,42 @@ namespace Ocore.desktop.Services
 
         [DataMember]
         public string password { get; set; }
+    }
+
+    [DataContract]
+    internal class SupabaseSignUpRequest
+    {
+        [DataMember]
+        public string email { get; set; }
+
+        [DataMember]
+        public string password { get; set; }
+
+        [DataMember]
+        public string code_challenge { get; set; }
+
+        [DataMember]
+        public string code_challenge_method { get; set; }
+    }
+
+    [DataContract]
+    internal class SupabasePkceExchangeRequest
+    {
+        [DataMember]
+        public string auth_code { get; set; }
+
+        [DataMember]
+        public string code_verifier { get; set; }
+    }
+
+    [DataContract]
+    internal class PendingPkceData
+    {
+        [DataMember]
+        public string code_verifier { get; set; }
+
+        [DataMember]
+        public DateTimeOffset expires_at_utc { get; set; }
     }
 
     [DataContract]
