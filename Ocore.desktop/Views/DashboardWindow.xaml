@@ -23,6 +23,17 @@
         <Border Grid.Column="0" Background="#123D35">
             <DockPanel LastChildFill="True">
 
+                <Button x:Name="BreakModeButton"
+                        Content="☕   وضع الصلاة / الاستراحة"
+                        DockPanel.Dock="Bottom"
+                        Margin="10,4,10,4"
+                        Padding="12"
+                        Background="#D9A441"
+                        Foreground="#183F36"
+                        FontWeight="Bold"
+                        BorderThickness="0"
+                        Click="BreakModeButton_Click"/>
+
                 <Button Content="🚪   تسجيل الخروج"
                         DockPanel.Dock="Bottom"
                         Margin="10,10,10,15"
@@ -81,7 +92,8 @@
                                 Click="ManagerAccountButton_Click"
                                 Visibility="Collapsed"/>
 
-                        <Button Content="💊   المبيعات"
+                        <Button x:Name="SalesButton"
+                                Content="💊   المبيعات"
                                 Margin="10,3"
                                 Padding="10"
                                 Click="SalesButton_Click"/>
