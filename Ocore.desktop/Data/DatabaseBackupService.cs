@@ -19,26 +19,8 @@ namespace Ocore.desktop.Data
 
             databasePath = databaseManager.GetDatabasePath();
 
-            string dataFolder = Path.GetDirectoryName(databasePath);
-
-            if (string.IsNullOrWhiteSpace(dataFolder))
-            {
-                throw new InvalidOperationException(
-                    "تعذر تحديد مجلد قاعدة البيانات.");
-            }
-
-            string applicationDataFolder =
-                Directory.GetParent(dataFolder)?.FullName;
-
-            if (string.IsNullOrWhiteSpace(applicationDataFolder))
-            {
-                throw new InvalidOperationException(
-                    "تعذر تحديد مجلد بيانات البرنامج.");
-            }
-
-            backupFolder = Path.Combine(
-                applicationDataFolder,
-                "Backups");
+            // توحيد مجلد النسخ الاحتياطية مع إعدادات البرنامج.
+            backupFolder = BackupLocationSettingsService.GetBackupFolder();
 
             pendingRestoreFile = Path.Combine(
                 backupFolder,

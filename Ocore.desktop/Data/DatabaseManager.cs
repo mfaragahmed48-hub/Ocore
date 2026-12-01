@@ -35,13 +35,22 @@ namespace Ocore.desktop.Data
 
         public DatabaseManager()
         {
-            string rootFolder = GetStorageRootPath();
-            string folder = Path.Combine(rootFolder, "Data");
+            // يعتمد البرنامج على المسار الذي تم اختياره وحفظه عند بدء التشغيل.
+            // لا نرجع تلقائيًا إلى قاعدة بيانات أخرى إذا كان المسار غير صالح.
+            databasePath = DatabaseLocationSettingsService.GetDatabasePath();
 
-            Directory.CreateDirectory(folder);
+            string databaseFolder = Path.GetDirectoryName(databasePath);
 
-            databasePath = Path.Combine(folder, "OCORE.db");
-            backupFolder = Path.Combine(rootFolder, "Backups");
+            if (string.IsNullOrWhiteSpace(databaseFolder))
+            {
+                throw new InvalidOperationException(
+                    "تعذر تحديد مجلد قاعدة البيانات المحفوظ.");
+            }
+
+            Directory.CreateDirectory(databaseFolder);
+
+            // استخدام مجلد النسخ الاحتياطية الذي حدده المستخدم، إن وجد.
+            backupFolder = BackupLocationSettingsService.GetBackupFolder();
 
             Directory.CreateDirectory(backupFolder);
         }

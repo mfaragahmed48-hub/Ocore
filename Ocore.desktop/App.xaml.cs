@@ -66,6 +66,14 @@ namespace Ocore.desktop
                     return;
                 }
 
+                // تحديد قاعدة البيانات والتحقق منها قبل إنشاء أي خدمة تعتمد عليها.
+                // عند الإلغاء يتم إيقاف التشغيل دون إنشاء قاعدة بيانات جديدة.
+                if (!DatabaseLocationSettingsService.EnsureConfigured())
+                {
+                    Shutdown();
+                    return;
+                }
+
                 RegisterOAuthProtocol();
                 StartPipeServer();
 
