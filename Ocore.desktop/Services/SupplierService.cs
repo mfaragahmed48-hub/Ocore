@@ -31,7 +31,7 @@ namespace Ocore.desktop.Services
                 string role = GetActiveUserRole(connection, userId);
 
                 if (string.IsNullOrWhiteSpace(role) ||
-                    !permissionService.HasPermission(role, "Purchases.View"))
+                    !permissionService.HasPermission(userId, "Purchases.View"))
                 {
                     throw new UnauthorizedAccessException(
                         "ليس لديك صلاحية عرض الموردين.");
@@ -91,7 +91,7 @@ namespace Ocore.desktop.Services
 
                         if (string.IsNullOrWhiteSpace(role) ||
                             !permissionService.HasPermission(
-                                role, "Purchases.Create"))
+                                userId, "Purchases.Create"))
                         {
                             throw new UnauthorizedAccessException(
                                 "ليس لديك صلاحية إضافة مورد.");
@@ -160,7 +160,7 @@ namespace Ocore.desktop.Services
 
                         if (string.IsNullOrWhiteSpace(role) ||
                             !permissionService.HasPermission(
-                                role, "Purchases.Create"))
+                                userId, "Purchases.Create"))
                         {
                             throw new UnauthorizedAccessException(
                                 "ليس لديك صلاحية تعديل بيانات المورد.");
@@ -217,7 +217,7 @@ namespace Ocore.desktop.Services
 
                         if (string.IsNullOrWhiteSpace(role) ||
                             !permissionService.HasPermission(
-                                role, "Purchases.Create"))
+                                userId, "Purchases.Create"))
                         {
                             throw new UnauthorizedAccessException(
                                 "ليس لديك صلاحية تغيير حالة المورد.");
