@@ -19,6 +19,7 @@ namespace Ocore.desktop.Views
         private readonly PharmacySettingsService settingsService;
         private readonly DatabaseManager databaseManager;
         private readonly SupabaseAuthService cloudAuthService;
+        private readonly CloudPharmacyService cloudPharmacyService;
 
         private string selectedLogoPath = "";
         private bool cloudOperationInProgress;
@@ -44,6 +45,12 @@ namespace Ocore.desktop.Views
                 cloudAuthService = new SupabaseAuthService(
                     supabaseUrl,
                     publishableKey);
+
+                cloudPharmacyService = new CloudPharmacyService(
+                    supabaseUrl,
+                    publishableKey,
+                    cloudAuthService,
+                    settingsService);
             }
 
             LoadSettings();
@@ -416,6 +423,11 @@ LIMIT 1;";
                 CloudSignUpButton.IsEnabled = false;
                 CloudSignInButton.IsEnabled = false;
                 CloudSignOutButton.IsEnabled = false;
+
+                CloudLinkPharmacyButton.Visibility =
+                    Visibility.Collapsed;
+
+                CloudLinkPharmacyButton.IsEnabled = false;
                 return;
             }
 
@@ -430,6 +442,11 @@ LIMIT 1;";
                 CloudSignUpButton.Visibility = Visibility.Visible;
                 CloudSignInButton.Visibility = Visibility.Visible;
                 CloudSignOutButton.Visibility = Visibility.Collapsed;
+
+                CloudLinkPharmacyButton.Visibility =
+                    Visibility.Collapsed;
+
+                CloudLinkPharmacyButton.IsEnabled = false;
             }
             else
             {
@@ -441,6 +458,16 @@ LIMIT 1;";
                 CloudSignUpButton.Visibility = Visibility.Collapsed;
                 CloudSignInButton.Visibility = Visibility.Collapsed;
                 CloudSignOutButton.Visibility = Visibility.Visible;
+
+                CloudLinkPharmacyButton.Visibility =
+                    IsCurrentUserManager()
+                        ? Visibility.Visible
+                        : Visibility.Collapsed;
+
+                CloudLinkPharmacyButton.IsEnabled =
+                    IsCurrentUserManager() &&
+                    !cloudOperationInProgress &&
+                    cloudPharmacyService != null;
 
                 if (!string.IsNullOrWhiteSpace(session.email))
                     CloudEmailTextBox.Text = session.email;
@@ -486,6 +513,12 @@ LIMIT 1;";
             CloudSignUpButton.IsEnabled = !isBusy;
             CloudSignInButton.IsEnabled = !isBusy;
             CloudSignOutButton.IsEnabled = !isBusy;
+
+            CloudLinkPharmacyButton.IsEnabled =
+                !isBusy &&
+                cloudPharmacyService != null &&
+                IsCurrentUserManager() &&
+                cloudAuthService.LoadSession() != null;
 
             if (isBusy)
             {
@@ -536,10 +569,9 @@ LIMIT 1;";
             {
                 SetCloudOperationState(true);
 
-                SupabaseAuthResult result =
-                    await cloudAuthService.SignUpAsync(
-                        email,
-                        password);
+                await cloudAuthService.SignUpAsync(
+                    email,
+                    password);
 
                 SupabaseOwnerSession session =
                     cloudAuthService.LoadSession();
@@ -682,6 +714,117 @@ LIMIT 1;";
             finally
             {
                 SetCloudOperationState(false);
+            }
+        }
+
+        // ربط الصيدلية المحلية بالحساب السحابي
+        private async void CloudLinkPharmacyButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (cloudOperationInProgress ||
+                !CanManageCloudAccount())
+                return;
+
+            if (cloudPharmacyService == null)
+            {
+                MessageBox.Show(
+                    "خدمة ربط الصيدلية غير مهيأة. راجع إعدادات Supabase.",
+                    "ربط الصيدلية",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+
+                return;
+            }
+
+            PharmacySettings settings =
+                settingsService.GetSettings(currentUserId);
+
+            string pharmacyName =
+                (settings == null ? null : settings.PharmacyName);
+
+            pharmacyName = (pharmacyName ?? string.Empty).Trim();
+
+            if (pharmacyName.Length < 2 ||
+                pharmacyName.Length > 160)
+            {
+                MessageBox.Show(
+                    "احفظ اسم الصيدلية أولًا من إعدادات الصيدلية.\n" +
+                    "يجب أن يكون الاسم بين حرفين و160 حرفًا.",
+                    "اسم الصيدلية",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+
+                return;
+            }
+
+            SupabaseOwnerSession session =
+                cloudAuthService.LoadSession();
+
+            if (session == null)
+            {
+                MessageBox.Show(
+                    "سجّل الدخول إلى الحساب السحابي أولًا.",
+                    "الحساب السحابي",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+
+                return;
+            }
+
+            MessageBoxResult confirmation =
+                MessageBox.Show(
+                    "سيتم ربط الصيدلية التالية بالحساب السحابي:\n\n" +
+                    "اسم الصيدلية: " + pharmacyName + "\n" +
+                    "البريد الإلكتروني: " +
+                    (session.email ?? "غير متاح") +
+                    "\n\n" +
+                    "لن يتم رفع المخزون أو الفواتير أو بيانات العملاء.\n" +
+                    "ستظل بيانات البرنامج المحلية كما هي.\n\n" +
+                    "هل تريد المتابعة؟",
+                    "تأكيد ربط الصيدلية",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question,
+                    MessageBoxResult.No);
+
+            if (confirmation != MessageBoxResult.Yes)
+                return;
+
+            try
+            {
+                SetCloudOperationState(true);
+
+                string result =
+                    await cloudPharmacyService.LinkPharmacyAsync(
+                        currentUserId);
+
+                CloudAccountMessageText.Text = result;
+
+                CloudAccountMessageText.Foreground =
+                    System.Windows.Media.Brushes.DarkGreen;
+
+                MessageBox.Show(
+                    result,
+                    "نتيجة ربط الصيدلية",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                CloudAccountMessageText.Text =
+                    "تعذر ربط الصيدلية: " + ex.Message;
+
+                CloudAccountMessageText.Foreground =
+                    System.Windows.Media.Brushes.DarkRed;
+
+                Ocore.desktop.ErrorDialog.Show(
+                    "ربط الصيدلية بالحساب السحابي",
+                    ex);
+            }
+            finally
+            {
+                SetCloudOperationState(false);
+                LoadCloudAccountStatus();
             }
         }
 
