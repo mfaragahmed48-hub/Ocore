@@ -106,12 +106,16 @@ namespace Ocore.desktop.Services
                 SELECT u.Role
                 FROM Users u
                 INNER JOIN Roles r ON r.RoleCode = u.Role
-                INNER JOIN RolePermissions rp ON rp.RoleId = r.Id
-                INNER JOIN Permissions p ON p.Id = rp.PermissionId
+                INNER JOIN Permissions p ON p.PermissionCode = @PermissionCode
+                LEFT JOIN RolePermissions rp
+                    ON rp.RoleId = r.Id
+                   AND rp.PermissionId = p.Id
+                LEFT JOIN UserPermissions up
+                    ON up.UserId = u.Id
+                   AND up.PermissionId = p.Id
                 WHERE u.Id = @UserId
                   AND u.IsActive = 1
-                  AND p.PermissionCode = @PermissionCode
-                  AND rp.IsAllowed = 1
+                  AND COALESCE(up.IsAllowed, rp.IsAllowed, 0) = 1
                 LIMIT 1;";
 
             using (var command = new SQLiteCommand(sql, connection, transaction))
