@@ -245,6 +245,7 @@
     <Compile Include="Services\DeviceEnrollmentService.cs" />
     <Compile Include="Services\DeviceRequestSigner.cs" />
     <Compile Include="Services\DeviceAuthenticationService.cs" />
+<Compile Include="Services\SupabaseProjectSettingsService.cs" />
     <Compile Include="Services\CustomerAccountService.cs" />
     <Compile Include="Services\CustomerService.cs" />
     <Compile Include="Services\DrugCatalogImportService.cs" />
