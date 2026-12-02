@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Configuration;
+using System.Xml;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -64,16 +65,51 @@ namespace Ocore.desktop.Services
 
         private static string GetClientSecret()
         {
-            string clientSecret =
-                ConfigurationManager.AppSettings["GoogleOAuthClientSecret"];
+            string configPath = Path.Combine(
+                AppDomain.CurrentDomain.BaseDirectory,
+                "GoogleOAuth.local.config");
 
-            if (string.IsNullOrWhiteSpace(clientSecret))
+            if (!File.Exists(configPath))
             {
                 throw new InvalidOperationException(
-                    "إعداد Google Drive غير مكتمل. ملف GoogleOAuth.local.config غير موجود أو لا يحتوي على Client Secret.");
+                    "ملف GoogleOAuth.local.config غير موجود في مجلد تشغيل Ocore: " +
+                    configPath);
             }
 
-            return clientSecret.Trim();
+            try
+            {
+                var document = new XmlDocument();
+                document.XmlResolver = null;
+                document.Load(configPath);
+
+                XmlNode setting = document.SelectSingleNode(
+                    "/appSettings/add[@key='GoogleOAuthClientSecret']");
+
+                string clientSecret = setting == null
+                    ? null
+                    : setting.Attributes["value"] == null
+                        ? null
+                        : setting.Attributes["value"].Value;
+
+                if (string.IsNullOrWhiteSpace(clientSecret) ||
+                    string.Equals(
+                        clientSecret.Trim(),
+                        "ضع_Client_Secret_هنا",
+                        StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException(
+                        "ملف GoogleOAuth.local.config موجود، لكن قيمة GoogleOAuthClientSecret غير مضبوطة.");
+                }
+
+                return clientSecret.Trim();
+            }
+            catch (XmlException ex)
+            {
+                throw new InvalidOperationException(
+                    "ملف GoogleOAuth.local.config يحتوي على XML غير صالح: " +
+                    ex.Message,
+                    ex);
+            }
         }
 
         private const string AuthorizationEndpoint =

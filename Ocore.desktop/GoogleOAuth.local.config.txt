@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <appSettings>
-  <add key="GoogleOAuthClientSecret" value="ضع_Client_Secret_هنا" />
+  <add key="GoogleOAuthClientSecret" value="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" />
 </appSettings>
