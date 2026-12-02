@@ -583,22 +583,70 @@ namespace Ocore.desktop.Data
                     "قاعدة البيانات الحالية غير موجودة.");
             }
 
-            // إنشاء نسخة أمان قبل استبدال قاعدة البيانات
+            // إنشاء نسخة أمان قبل استبدال قاعدة البيانات.
             string safetyBackupPath = CreateSafetyBackup();
 
-            SQLiteConnection.ClearAllPools();
+            // يجب أن يكون ملف الاستبدال في نفس مجلد قاعدة البيانات
+            // لضمان أن File.Replace يعمل على نفس وحدة التخزين،
+            // حتى لو كان مجلد النسخ الاحتياطية على قرص مختلف.
+            string databaseFolder = Path.GetDirectoryName(databasePath);
+            string replacementPath = Path.Combine(
+                databaseFolder,
+                ".OCORE_Restore_Apply_" +
+                Guid.NewGuid().ToString("N") +
+                ".db");
 
-            File.Replace(
-                stagedPath,
-                databasePath,
-                null);
+            try
+            {
+                // إغلاق أي اتصالات SQLite محتفظ بها قبل الاستبدال.
+                SQLiteConnection.ClearAllPools();
 
-            File.Delete(pendingRestoreFile);
+                // نسخ النسخة المرحلية إلى جانب قاعدة البيانات الأصلية.
+                // النسخ لا يحذف ولا يغيّر الملف المرحلي الأصلي.
+                File.Copy(
+                    stagedPath,
+                    replacementPath,
+                    false);
 
-            return
-                "تمت استعادة قاعدة البيانات بنجاح.\n\n" +
-                "تم الاحتفاظ بنسخة أمان من البيانات السابقة في:\n" +
-                safetyBackupPath;
+                // التحقق من النسخة الموجودة على نفس وحدة تخزين قاعدة البيانات.
+                ValidateDatabase(replacementPath);
+
+                // استبدال ذري على نفس وحدة التخزين؛ يظل الأصل باسمه
+                // إذا فشلت عملية الاستبدال.
+                File.Replace(
+                    replacementPath,
+                    databasePath,
+                    null);
+
+                // حذف علامة الاستعادة والملف المرحلي بعد نجاح الاستبدال فقط.
+                File.Delete(pendingRestoreFile);
+
+                try
+                {
+                    File.Delete(stagedPath);
+                }
+                catch
+                {
+                    // بقاء نسخة مرحلية زائدة لا يؤثر على قاعدة البيانات المستعادة.
+                }
+
+                return
+                    "تمت استعادة قاعدة البيانات بنجاح.\n\n" +
+                    "تم الاحتفاظ بنسخة أمان من البيانات السابقة في:\n" +
+                    safetyBackupPath;
+            }
+            finally
+            {
+                // تنظيف ملف الاستبدال المؤقت فقط، دون المساس بالأصل أو بالنسخة المرحلية.
+                try
+                {
+                    if (File.Exists(replacementPath))
+                        File.Delete(replacementPath);
+                }
+                catch
+                {
+                }
+            }
         }
     }
 }
