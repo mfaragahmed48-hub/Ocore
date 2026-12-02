@@ -272,7 +272,7 @@
 
                     <Separator Margin="0,25,0,20"/>
 
-                    <!-- النسخ الاحتياطي عبر Google Drive -->
+                    <!-- إعدادات Google Drive فقط -->
                     <Border x:Name="GoogleDriveBackupSection"
                             Background="#EFF6FF"
                             BorderBrush="#BFDBFE"
@@ -280,12 +280,12 @@
                             CornerRadius="10"
                             Padding="18">
                         <StackPanel>
-                            <TextBlock Text="☁ النسخ الاحتياطي عبر Google Drive"
+                            <TextBlock Text="☁ إعدادات Google Drive"
                                        FontSize="19"
                                        FontWeight="Bold"
                                        Foreground="#1D4ED8"
                                        Margin="0,0,0,12"/>
-                            <TextBlock Text="اربط حساب Google Drive الخاص بهذه الصيدلية. سيستخدم Ocore صلاحية محدودة لإدارة ملفات النسخ الاحتياطية التي ينشئها البرنامج فقط."
+                            <TextBlock Text="هذا القسم خاص بربط حساب Google Drive واختيار مجلد النسخ السحابي فقط. لا تتغير إعدادات التخزين المحلي من هنا."
                                        Foreground="#334155"
                                        FontSize="13"
                                        TextWrapping="Wrap"
@@ -307,21 +307,26 @@
 
                     <Separator Margin="0,25,0,20"/>
 
-                    <!-- النسخ الاحتياطي التلقائي عبر Google Drive -->
-                    <Border x:Name="GoogleDriveAutoBackupSection"
-                            Background="#F0FDF4"
-                            BorderBrush="#BBF7D0"
+                    <!-- إعدادات النسخ الاحتياطي والتخزين المحلي المستقلة عن Google Drive -->
+                    <Border x:Name="LocalAutoBackupSection"
+                            Background="#F8FAFC"
+                            BorderBrush="#CBD5E1"
                             BorderThickness="1"
                             CornerRadius="10"
                             Padding="18">
                         <StackPanel>
-                            <TextBlock Text="⏱ النسخ الاحتياطي التلقائي"
+                            <TextBlock Text="💾 التخزين والنسخ الاحتياطي المحلي"
                                        FontSize="19"
                                        FontWeight="Bold"
-                                       Foreground="#166534"
+                                       Foreground="#17365D"
                                        Margin="0,0,0,12"/>
+                            <TextBlock Text="إعدادات مستقلة لحفظ النسخ على هذا الكمبيوتر. لا تستخدم Google Drive ولا تؤثر على إعداداته."
+                                       Foreground="#475569"
+                                       FontSize="13"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,14"/>
                             <CheckBox x:Name="AutoBackupEnabledCheckBox"
-                                      Content="تفعيل النسخ الاحتياطي التلقائي حسب المدة المحددة (محليًا)"
+                                      Content="تفعيل النسخ الاحتياطي المحلي التلقائي حسب المدة المحددة"
                                       IsChecked="True"
                                       FontSize="14"
                                       FontWeight="SemiBold"
