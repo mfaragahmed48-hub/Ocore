@@ -75,57 +75,8 @@ namespace Ocore.desktop.Services
         private readonly GoogleDriveTokenStore tokenStore =
             new GoogleDriveTokenStore();
 
-        private readonly GoogleDriveClientCredentialsStore credentialsStore =
-            new GoogleDriveClientCredentialsStore();
-
         private readonly SemaphoreSlim tokenRefreshSemaphore =
             new SemaphoreSlim(1, 1);
-
-        public bool HasClientCredentials
-        {
-            get { return credentialsStore.Exists; }
-        }
-
-        public void ImportClientCredentials(string jsonFilePath)
-        {
-            if (string.IsNullOrWhiteSpace(jsonFilePath) ||
-                !File.Exists(jsonFilePath))
-            {
-                throw new FileNotFoundException(
-                    "لم يتم العثور على ملف بيانات اعتماد Google المحدد.");
-            }
-
-            GoogleOAuthClientCredentialsFile credentialsFile;
-
-            using (var stream = File.OpenRead(jsonFilePath))
-            {
-                var serializer = new DataContractJsonSerializer(
-                    typeof(GoogleOAuthClientCredentialsFile));
-
-                credentialsFile = serializer.ReadObject(stream)
-                    as GoogleOAuthClientCredentialsFile;
-            }
-
-            if (credentialsFile == null ||
-                credentialsFile.Installed == null ||
-                !string.Equals(
-                    credentialsFile.Installed.ClientId,
-                    ClientId,
-                    StringComparison.Ordinal))
-            {
-                throw new InvalidOperationException(
-                    "ملف JSON لا يخص عميل Google Desktop المسجل داخل Ocore. اختر الملف الصحيح الذي نزّلته من Google Cloud.");
-            }
-
-            if (string.IsNullOrWhiteSpace(
-                credentialsFile.Installed.ClientSecret))
-            {
-                throw new InvalidOperationException(
-                    "ملف JSON لا يحتوي على Client Secret صالح.");
-            }
-
-            credentialsStore.Save(credentialsFile.Installed.ClientSecret);
-        }
 
         public bool IsConnected
         {
@@ -162,18 +113,9 @@ namespace Ocore.desktop.Services
                     return token.AccessToken;
                 }
 
-                string clientSecret = credentialsStore.Load();
-
-                if (string.IsNullOrWhiteSpace(clientSecret))
-                {
-                    throw new InvalidOperationException(
-                        "بيانات اعتماد Google غير متاحة على هذا الجهاز. استورد ملف Google JSON ثم أعد ربط الحساب.");
-                }
-
                 var values = new Dictionary<string, string>
                 {
                     { "client_id", ClientId },
-                    { "client_secret", clientSecret },
                     { "refresh_token", token.RefreshToken },
                     { "grant_type", "refresh_token" }
                 };
@@ -272,14 +214,6 @@ namespace Ocore.desktop.Services
         public async Task ConnectAsync(
             CancellationToken cancellationToken)
         {
-            string clientSecret = credentialsStore.Load();
-
-            if (string.IsNullOrWhiteSpace(clientSecret))
-            {
-                throw new InvalidOperationException(
-                    "استورد أولاً ملف JSON الخاص ببيانات اعتماد Google Desktop باستخدام زر اختيار ملف Google JSON.");
-            }
-
             string verifier = CreateRandomBase64Url(32);
             string challenge = CreateCodeChallenge(verifier);
             string state = CreateRandomBase64Url(32);
@@ -397,7 +331,6 @@ namespace Ocore.desktop.Services
                             authorizationCode,
                             verifier,
                             redirectUri,
-                            clientSecret,
                             cancellationToken).ConfigureAwait(false);
 
                     if (tokenResponse == null ||
@@ -670,13 +603,11 @@ namespace Ocore.desktop.Services
                 string authorizationCode,
                 string verifier,
                 string redirectUri,
-                string clientSecret,
                 CancellationToken cancellationToken)
         {
             var values = new Dictionary<string, string>
             {
                 { "client_id", ClientId },
-                { "client_secret", clientSecret },
                 { "code", authorizationCode },
                 { "code_verifier", verifier },
                 { "grant_type", "authorization_code" },
@@ -860,104 +791,4 @@ namespace Ocore.desktop.Services
         }
     }
 
-    [DataContract]
-    internal sealed class GoogleOAuthClientCredentialsFile
-    {
-        [DataMember(Name = "installed")]
-        public GoogleOAuthInstalledCredentials Installed { get; set; }
-    }
-
-    [DataContract]
-    internal sealed class GoogleOAuthInstalledCredentials
-    {
-        [DataMember(Name = "client_id")]
-        public string ClientId { get; set; }
-
-        [DataMember(Name = "client_secret")]
-        public string ClientSecret { get; set; }
-    }
-
-    internal sealed class GoogleDriveClientCredentialsStore
-    {
-        private static readonly byte[] Entropy =
-            Encoding.UTF8.GetBytes("OCORE_GOOGLE_DRIVE_CLIENT_CREDENTIALS_V1");
-
-        private string CredentialsFilePath
-        {
-            get
-            {
-                return Path.Combine(
-                    DatabaseManager.GetStorageRootPath(),
-                    "Settings",
-                    "GoogleDriveClientCredentials.bin");
-            }
-        }
-
-        public bool Exists
-        {
-            get { return File.Exists(CredentialsFilePath); }
-        }
-
-        public void Save(string clientSecret)
-        {
-            if (string.IsNullOrWhiteSpace(clientSecret))
-                throw new ArgumentException("بيانات اعتماد Google غير صالحة.");
-
-            string folder = Path.GetDirectoryName(CredentialsFilePath);
-            Directory.CreateDirectory(folder);
-
-            byte[] clear = Encoding.UTF8.GetBytes(clientSecret);
-            byte[] encrypted = null;
-            string temporaryPath = CredentialsFilePath + "." +
-                Guid.NewGuid().ToString("N") + ".tmp";
-
-            try
-            {
-                encrypted = ProtectedData.Protect(
-                    clear,
-                    Entropy,
-                    DataProtectionScope.CurrentUser);
-
-                File.WriteAllBytes(temporaryPath, encrypted);
-
-                if (File.Exists(CredentialsFilePath))
-                    File.Replace(temporaryPath, CredentialsFilePath, null);
-                else
-                    File.Move(temporaryPath, CredentialsFilePath);
-            }
-            finally
-            {
-                Array.Clear(clear, 0, clear.Length);
-                if (encrypted != null)
-                    Array.Clear(encrypted, 0, encrypted.Length);
-                if (File.Exists(temporaryPath))
-                    File.Delete(temporaryPath);
-            }
-        }
-
-        public string Load()
-        {
-            if (!File.Exists(CredentialsFilePath))
-                return null;
-
-            byte[] encrypted = File.ReadAllBytes(CredentialsFilePath);
-            byte[] clear = null;
-
-            try
-            {
-                clear = ProtectedData.Unprotect(
-                    encrypted,
-                    Entropy,
-                    DataProtectionScope.CurrentUser);
-
-                return Encoding.UTF8.GetString(clear);
-            }
-            finally
-            {
-                Array.Clear(encrypted, 0, encrypted.Length);
-                if (clear != null)
-                    Array.Clear(clear, 0, clear.Length);
-            }
-        }
-    }
 }
