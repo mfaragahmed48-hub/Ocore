@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Threading;
 using System.Windows;
+using Microsoft.Win32;
 using Ocore.desktop.Services;
 
 namespace Ocore.desktop.Views
@@ -32,7 +33,16 @@ namespace Ocore.desktop.Views
                     ? System.Windows.Media.Brushes.DarkGreen
                     : System.Windows.Media.Brushes.DarkSlateGray;
 
-                DisconnectButton.IsEnabled = connected;
+                bool hasClientConfiguration = oauthService.HasClientConfiguration;
+                OAuthConfigStatusText.Text = hasClientConfiguration
+                    ? "تم استيراد ملف OAuth وحفظ بياناته بشكل مشفر على هذا الجهاز."
+                    : "اختر ملف JSON الذي نزّلته من Google Cloud Console (Desktop app).";
+                OAuthConfigStatusText.Foreground = hasClientConfiguration
+                    ? System.Windows.Media.Brushes.DarkGreen
+                    : System.Windows.Media.Brushes.DarkSlateGray;
+
+                ConnectButton.IsEnabled = hasClientConfiguration;
+                DisconnectButton.IsEnabled = oauthService.HasStoredConnection;
             }
             catch (Exception ex)
             {
@@ -40,6 +50,35 @@ namespace Ocore.desktop.Views
                     "تعذر قراءة بيانات الاتصال المحفوظة: " + ex.Message;
 
                 DisconnectButton.IsEnabled = false;
+            }
+        }
+
+        private void ImportJsonButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "اختيار ملف إعدادات Google OAuth",
+                Filter = "Google OAuth JSON (*.json)|*.json|كل الملفات (*.*)|*.*",
+                CheckFileExists = true,
+                Multiselect = false
+            };
+
+            if (dialog.ShowDialog(this) != true)
+                return;
+
+            try
+            {
+                oauthService.ImportClientConfiguration(dialog.FileName);
+                OperationStatusText.Text =
+                    "تم استيراد ملف JSON وحفظ بياناته بشكل مشفر محليًا. يمكنك الآن ربط حساب Google.";
+                RefreshConnectionStatus();
+            }
+            catch (Exception ex)
+            {
+                OperationStatusText.Text = "تعذر استيراد ملف JSON: " + ex.Message;
+                Ocore.desktop.ErrorDialog.Show("استيراد إعدادات Google OAuth", ex);
             }
         }
 
@@ -138,9 +177,11 @@ namespace Ocore.desktop.Views
 
         private void SetBusy(bool busy)
         {
-            ConnectButton.IsEnabled = !busy;
+            ImportJsonButton.IsEnabled = !busy;
+            ConnectButton.IsEnabled =
+                !busy && oauthService.HasClientConfiguration;
             DisconnectButton.IsEnabled =
-                !busy && oauthService.IsConnected;
+                !busy && oauthService.HasStoredConnection;
         }
 
         private void CloseButton_Click(

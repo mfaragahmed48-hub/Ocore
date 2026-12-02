@@ -30,6 +30,23 @@ namespace Ocore.desktop.Services
     }
 
     [DataContract]
+    internal sealed class GoogleOAuthClientFile
+    {
+        [DataMember(Name = "installed")]
+        public GoogleOAuthClientConfiguration Installed { get; set; }
+    }
+
+    [DataContract]
+    internal sealed class GoogleOAuthClientConfiguration
+    {
+        [DataMember(Name = "client_id")]
+        public string ClientId { get; set; }
+
+        [DataMember(Name = "client_secret")]
+        public string ClientSecret { get; set; }
+    }
+
+    [DataContract]
     internal sealed class GoogleOAuthTokenResponse
     {
         [DataMember(Name = "access_token")]
@@ -56,9 +73,6 @@ namespace Ocore.desktop.Services
 
     public sealed class GoogleDriveOAuthService
     {
-        private const string ClientId =
-            "596650209050-51jkv9qsd9gbm5117k5sebdc6ma4rnmo.apps.googleusercontent.com";
-
         private const string DriveScope =
             "https://www.googleapis.com/auth/drive.file";
 
@@ -76,12 +90,64 @@ namespace Ocore.desktop.Services
         private readonly GoogleDriveTokenStore tokenStore =
             new GoogleDriveTokenStore();
 
+        private readonly GoogleDriveOAuthClientStore clientConfigurationStore =
+            new GoogleDriveOAuthClientStore();
+
         private readonly SemaphoreSlim tokenRefreshSemaphore =
             new SemaphoreSlim(1, 1);
 
         public bool IsConnected
         {
+            get { return tokenStore.Exists && clientConfigurationStore.Exists; }
+        }
+
+        public bool HasClientConfiguration
+        {
+            get { return clientConfigurationStore.Exists; }
+        }
+
+        public bool HasStoredConnection
+        {
             get { return tokenStore.Exists; }
+        }
+
+        public void ImportClientConfiguration(string jsonFilePath)
+        {
+            if (string.IsNullOrWhiteSpace(jsonFilePath) || !File.Exists(jsonFilePath))
+                throw new FileNotFoundException("لم يتم العثور على ملف إعدادات Google OAuth المحدد.");
+
+            GoogleOAuthClientFile clientFile;
+            using (var stream = File.OpenRead(jsonFilePath))
+            {
+                var serializer = new DataContractJsonSerializer(typeof(GoogleOAuthClientFile));
+                clientFile = serializer.ReadObject(stream) as GoogleOAuthClientFile;
+            }
+
+            GoogleOAuthClientConfiguration imported = clientFile == null
+                ? null
+                : clientFile.Installed;
+
+            if (imported == null)
+                throw new InvalidOperationException(
+                    "ملف JSON غير صحيح. اختر ملف OAuth من نوع Desktop app ويحتوي على قسم installed.");
+
+            if (string.IsNullOrWhiteSpace(imported.ClientId) ||
+                !imported.ClientId.EndsWith(".apps.googleusercontent.com", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(imported.ClientSecret))
+            {
+                throw new InvalidOperationException(
+                    "ملف JSON لا يحتوي على Client ID وClient Secret صالحين لتطبيق Desktop.");
+            }
+
+            GoogleOAuthClientConfiguration previous = clientConfigurationStore.Load();
+            if (tokenStore.Exists && (previous == null || !string.Equals(
+                previous.ClientId, imported.ClientId, StringComparison.Ordinal)))
+            {
+                // رموز OAuth مرتبطة بعميل Google الذي أنشأها؛ لا نحتفظ بها عند تبديل العميل.
+                tokenStore.Delete();
+            }
+
+            clientConfigurationStore.Save(imported);
         }
 
         public GoogleDriveStoredToken GetStoredToken()
@@ -99,6 +165,11 @@ namespace Ocore.desktop.Services
 
             try
             {
+                GoogleOAuthClientConfiguration oauthConfig = clientConfigurationStore.Load();
+                if (oauthConfig == null)
+                    throw new InvalidOperationException(
+                        "استورد أولًا ملف JSON الخاص بتطبيق Google Cloud من إعدادات Google Drive.");
+
                 GoogleDriveStoredToken token = tokenStore.Load();
 
                 if (token == null ||
@@ -116,7 +187,8 @@ namespace Ocore.desktop.Services
 
                 var values = new Dictionary<string, string>
                 {
-                    { "client_id", ClientId },
+                    { "client_id", oauthConfig.ClientId },
+                    { "client_secret", oauthConfig.ClientSecret },
                     { "refresh_token", token.RefreshToken },
                     { "grant_type", "refresh_token" }
                 };
@@ -215,6 +287,11 @@ namespace Ocore.desktop.Services
         public async Task ConnectAsync(
             CancellationToken cancellationToken)
         {
+            GoogleOAuthClientConfiguration oauthConfig = clientConfigurationStore.Load();
+            if (oauthConfig == null)
+                throw new InvalidOperationException(
+                    "استورد أولًا ملف JSON الخاص بتطبيق Google Cloud من إعدادات Google Drive.");
+
             string verifier = CreateRandomBase64Url(32);
             string challenge = CreateCodeChallenge(verifier);
             string state = CreateRandomBase64Url(32);
@@ -232,6 +309,7 @@ namespace Ocore.desktop.Services
                         System.Globalization.CultureInfo.InvariantCulture);
 
                 string authorizationUrl = BuildAuthorizationUrl(
+                    oauthConfig.ClientId,
                     redirectUri,
                     challenge,
                     state);
@@ -332,6 +410,7 @@ namespace Ocore.desktop.Services
                             authorizationCode,
                             verifier,
                             redirectUri,
+                            oauthConfig,
                             cancellationToken).ConfigureAwait(false);
 
                     if (tokenResponse == null ||
@@ -408,13 +487,14 @@ namespace Ocore.desktop.Services
         }
 
         private static string BuildAuthorizationUrl(
+            string clientId,
             string redirectUri,
             string challenge,
             string state)
         {
             var values = new Dictionary<string, string>
             {
-                { "client_id", ClientId },
+                { "client_id", clientId },
                 { "redirect_uri", redirectUri },
                 { "response_type", "code" },
                 { "scope", DriveScope },
@@ -604,11 +684,13 @@ namespace Ocore.desktop.Services
                 string authorizationCode,
                 string verifier,
                 string redirectUri,
+                GoogleOAuthClientConfiguration oauthConfig,
                 CancellationToken cancellationToken)
         {
             var values = new Dictionary<string, string>
             {
-                { "client_id", ClientId },
+                { "client_id", oauthConfig.ClientId },
+                { "client_secret", oauthConfig.ClientSecret },
                 { "code", authorizationCode },
                 { "code_verifier", verifier },
                 { "grant_type", "authorization_code" },
@@ -680,6 +762,99 @@ namespace Ocore.desktop.Services
         }
     }
 
+
+    internal sealed class GoogleDriveOAuthClientStore
+    {
+        private static readonly byte[] Entropy =
+            Encoding.UTF8.GetBytes("OCORE_GOOGLE_OAUTH_CLIENT_V1");
+
+        private string FilePath
+        {
+            get
+            {
+                string databasePath = Path.GetFullPath(
+                    DatabaseLocationSettingsService.GetDatabasePath());
+                byte[] pathBytes = Encoding.UTF8.GetBytes(
+                    databasePath.ToUpperInvariant());
+                string databaseKey;
+
+                using (SHA256 sha256 = SHA256.Create())
+                {
+                    byte[] hash = sha256.ComputeHash(pathBytes);
+                    databaseKey = BitConverter.ToString(hash)
+                        .Replace("-", string.Empty);
+                }
+
+                return Path.Combine(
+                    DatabaseManager.GetStorageRootPath(),
+                    "Settings",
+                    "GoogleDrive",
+                    databaseKey,
+                    "GoogleOAuthClient.bin");
+            }
+        }
+
+        public bool Exists
+        {
+            get { return File.Exists(FilePath); }
+        }
+
+        public GoogleOAuthClientConfiguration Load()
+        {
+            if (!File.Exists(FilePath))
+                return null;
+
+            byte[] encrypted = File.ReadAllBytes(FilePath);
+            byte[] clear = ProtectedData.Unprotect(
+                encrypted, Entropy, DataProtectionScope.CurrentUser);
+
+            using (var stream = new MemoryStream(clear))
+            {
+                var serializer = new DataContractJsonSerializer(
+                    typeof(GoogleOAuthClientConfiguration));
+                return serializer.ReadObject(stream) as GoogleOAuthClientConfiguration;
+            }
+        }
+
+        public void Save(GoogleOAuthClientConfiguration configuration)
+        {
+            if (configuration == null ||
+                string.IsNullOrWhiteSpace(configuration.ClientId) ||
+                string.IsNullOrWhiteSpace(configuration.ClientSecret))
+                throw new ArgumentException("بيانات عميل Google OAuth غير مكتملة.");
+
+            string folder = Path.GetDirectoryName(FilePath);
+            Directory.CreateDirectory(folder);
+
+            byte[] clear;
+            using (var stream = new MemoryStream())
+            {
+                var serializer = new DataContractJsonSerializer(
+                    typeof(GoogleOAuthClientConfiguration));
+                serializer.WriteObject(stream, configuration);
+                clear = stream.ToArray();
+            }
+
+            byte[] encrypted = ProtectedData.Protect(
+                clear, Entropy, DataProtectionScope.CurrentUser);
+            string temporaryPath = FilePath + "." +
+                Guid.NewGuid().ToString("N") + ".tmp";
+
+            try
+            {
+                File.WriteAllBytes(temporaryPath, encrypted);
+                if (File.Exists(FilePath))
+                    File.Replace(temporaryPath, FilePath, null);
+                else
+                    File.Move(temporaryPath, FilePath);
+            }
+            finally
+            {
+                if (File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
+            }
+        }
+    }
 
     internal sealed class GoogleDriveTokenStore
     {
