@@ -2,6 +2,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -28,6 +29,7 @@ namespace Ocore.desktop.Views
 
             RefreshBackupsButton.Click += RefreshBackupsButton_Click;
             UploadDriveBackupButton.Click += UploadDriveBackupButton_Click;
+            LoadDriveBackupsButton.Click += LoadDriveBackupsButton_Click;
             RestoreBackupButton.Click += RestoreBackupButton_Click;
             ExportDataButton.Click += ExportDataButton_Click;
             ImportDataButton.Click += ImportDataButton_Click;
@@ -201,6 +203,8 @@ namespace Ocore.desktop.Views
 
                         return new
                         {
+                            IsDrive = false,
+                            DriveFileId = (string)null,
                             FilePath = path,
                             FileName = fileInfo.Name,
                             CreationDate = fileInfo.LastWriteTime.ToString(
@@ -217,12 +221,85 @@ namespace Ocore.desktop.Views
 
                 BackupStatusText.Text =
                     backupItems.Count == 0
-                    ? "لا توجد نسخ احتياطية متاحة حاليًا."
-                    : "عدد النسخ الاحتياطية المتاحة: " + backupItems.Count;
+                    ? "لا توجد نسخ احتياطية محلية حاليًا. يمكنك عرض نسخ Google Drive."
+                    : "عدد النسخ الاحتياطية المحلية: " + backupItems.Count;
             }
             catch (Exception ex)
             {
                 Ocore.desktop.ErrorDialog.Show("تحميل النسخ الاحتياطية", ex);
+            }
+        }
+
+        private async void LoadDriveBackupsButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (restorePrepared)
+                return;
+
+            if (!new GoogleDriveOAuthService().IsConnected)
+            {
+                MessageBox.Show(
+                    "حساب Google Drive غير متصل. اربط الحساب من إعدادات البرنامج أولاً.",
+                    "O CORE - Google Drive",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            try
+            {
+                LoadDriveBackupsButton.IsEnabled = false;
+                RestoreBackupButton.IsEnabled = false;
+                BackupStatusText.Text = "جارٍ تحميل قائمة النسخ الاحتياطية من Google Drive...";
+
+                var driveService = new GoogleDriveBackupService();
+                var driveBackups = await driveService.ListBackupsAsync(
+                    CancellationToken.None);
+
+                var items = new List<object>();
+
+                foreach (var item in driveBackups)
+                {
+                    DateTimeOffset created;
+                    string createdText = DateTimeOffset.TryParse(
+                        item.CreatedTime,
+                        out created)
+                        ? created.LocalDateTime.ToString("yyyy/MM/dd  hh:mm tt")
+                        : "غير معروف";
+
+                    items.Add(new
+                    {
+                        IsDrive = true,
+                        DriveFileId = item.Id,
+                        FilePath = (string)null,
+                        FileName = item.Name,
+                        CreationDate = createdText,
+                        FileSize = FormatFileSize(item.Size),
+                        BackupType = "Google Drive"
+                    });
+                }
+
+                BackupsGrid.ItemsSource = items;
+                BackupsGrid.UnselectAll();
+                BackupsGrid.SelectedItem = null;
+
+                BackupStatusText.Text = items.Count == 0
+                    ? "لا توجد نسخ Ocore على Google Drive."
+                    : "عدد النسخ الموجودة على Google Drive: " + items.Count +
+                      ". اختر نسخة ثم اضغط استعادة النسخة المحددة.";
+            }
+            catch (Exception ex)
+            {
+                BackupStatusText.Text =
+                    "تعذر تحميل نسخ Google Drive: " + ex.Message;
+                Ocore.desktop.ErrorDialog.Show(
+                    "تحميل نسخ Google Drive",
+                    ex);
+            }
+            finally
+            {
+                LoadDriveBackupsButton.IsEnabled = !restorePrepared;
             }
         }
 
@@ -439,7 +516,7 @@ namespace Ocore.desktop.Views
         }
 
         // استعادة نسخة من النسخ الداخلية
-        private void RestoreBackupButton_Click(
+        private async void RestoreBackupButton_Click(
             object sender,
             RoutedEventArgs e)
         {
@@ -462,6 +539,13 @@ namespace Ocore.desktop.Views
             }
 
             string fileName = selectedBackup.FileName;
+            bool isDriveBackup = selectedBackup.IsDrive;
+            string driveFileId = isDriveBackup
+                ? (string)selectedBackup.DriveFileId
+                : null;
+            string localFilePath = isDriveBackup
+                ? null
+                : (string)selectedBackup.FilePath;
 
             MessageBoxResult confirmation = MessageBox.Show(
                 "هل أنت متأكد من تجهيز استعادة النسخة التالية؟\n\n" +
@@ -477,8 +561,39 @@ namespace Ocore.desktop.Views
 
             try
             {
-                string result = backupService.PrepareRestore(
-                    selectedBackup.FilePath);
+                RestoreBackupButton.IsEnabled = false;
+                string result;
+
+                if (isDriveBackup)
+                {
+                    BackupStatusText.Text =
+                        "جارٍ تنزيل النسخة من Google Drive وفحصها...";
+
+                    string backupFolder =
+                        BackupLocationSettingsService.GetBackupFolder();
+
+                    Directory.CreateDirectory(backupFolder);
+
+                    string downloadedPath = Path.Combine(
+                        backupFolder,
+                        "OCORE_Drive_Restore_" +
+                        DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") +
+                        ".db");
+
+                    var driveService = new GoogleDriveBackupService();
+
+                    await driveService.DownloadBackupAsync(
+                        driveFileId,
+                        downloadedPath,
+                        CancellationToken.None);
+
+                    result = backupService.PrepareRestoreExternal(
+                        downloadedPath);
+                }
+                else
+                {
+                    result = backupService.PrepareRestore(localFilePath);
+                }
 
                 bool succeeded = result.StartsWith(
                     "تم تجهيز قاعدة البيانات للاستعادة بنجاح.",
@@ -509,6 +624,11 @@ namespace Ocore.desktop.Views
             {
                 Ocore.desktop.ErrorDialog.Show("تجهيز استعادة النسخة الاحتياطية", ex);
             }
+            finally
+            {
+                RestoreBackupButton.IsEnabled =
+                    BackupsGrid.SelectedItem != null && !restorePrepared;
+            }
         }
 
         // قفل جميع عمليات البيانات بعد تجهيز الاستعادة
@@ -518,6 +638,7 @@ namespace Ocore.desktop.Views
 
             RestoreBackupButton.IsEnabled = false;
             RefreshBackupsButton.IsEnabled = false;
+            LoadDriveBackupsButton.IsEnabled = false;
             UploadDriveBackupButton.IsEnabled = false;
             ExportDataButton.IsEnabled = false;
             ImportDataButton.IsEnabled = false;

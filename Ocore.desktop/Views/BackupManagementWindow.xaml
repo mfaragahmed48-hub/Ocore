@@ -102,6 +102,18 @@
                             BorderThickness="0"
                             Cursor="Hand"/>
 
+                    <Button x:Name="LoadDriveBackupsButton"
+                            Content="عرض نسخ Google Drive"
+                            Width="175"
+                            Height="34"
+                            Margin="0,0,8,0"
+                            DockPanel.Dock="Left"
+                            Background="#DCEFE8"
+                            Foreground="#176B4A"
+                            FontWeight="Bold"
+                            BorderThickness="0"
+                            Cursor="Hand"/>
+
                     <Button x:Name="RefreshBackupsButton"
                             Content="⟳  تحديث القائمة"
                             Width="125"
