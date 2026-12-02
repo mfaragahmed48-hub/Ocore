@@ -110,6 +110,30 @@ namespace Ocore.desktop.Data
             }
         }
 
+        // التحقق من سلامة نسخة احتياطية قبل رفعها إلى Google Drive.
+        public void ValidateBackupForCloudUpload(string backupPath)
+        {
+            if (string.IsNullOrWhiteSpace(backupPath))
+            {
+                throw new ArgumentException(
+                    "يرجى تحديد ملف النسخة الاحتياطية.",
+                    "backupPath");
+            }
+
+            string fullPath = Path.GetFullPath(backupPath);
+
+            if (string.Equals(
+                fullPath,
+                Path.GetFullPath(databasePath),
+                StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    "لا يمكن رفع قاعدة البيانات الأصلية مباشرة. يجب رفع نسخة احتياطية.");
+            }
+
+            ValidateDatabase(fullPath);
+        }
+
         // فحص سلامة قاعدة البيانات وتوافق إصدارها
         private void ValidateDatabase(string path)
         {

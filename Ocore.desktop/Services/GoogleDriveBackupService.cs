@@ -9,6 +9,7 @@ using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Ocore.desktop.Data;
 
 namespace Ocore.desktop.Services
 {
@@ -96,6 +97,10 @@ namespace Ocore.desktop.Services
             if (localFile.Length <= 0)
                 throw new InvalidOperationException(
                     "ملف النسخة الاحتياطية فارغ ولا يمكن رفعه.");
+
+            // لا ترفع أي ملف قبل فحص سلامة SQLite وتوافق إصدار قاعدة البيانات.
+            var databaseBackupService = new DatabaseBackupService();
+            databaseBackupService.ValidateBackupForCloudUpload(fullPath);
 
             await operationSemaphore.WaitAsync(cancellationToken)
                 .ConfigureAwait(false);
