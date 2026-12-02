@@ -27,6 +27,7 @@ namespace Ocore.desktop.Services
     public sealed class GoogleDriveBackupService
     {
         private const string BackupPrefix = "OCORE_Drive_";
+        private const int MaximumBackupCount = 3;
         private readonly SemaphoreSlim operationSemaphore =
             new SemaphoreSlim(1, 1);
 
@@ -134,6 +135,10 @@ namespace Ocore.desktop.Services
 
                 File.Move(temporaryPath, destinationPath);
                 temporaryPath = null;
+
+                // Keep the newly created backup and the two newest previous backups.
+                // Cleanup runs only after the new backup has been fully copied and validated.
+                DeleteOldBackups(syncFolder, destinationPath);
 
                 return CreateUploadResult(destinationPath, syncFolder);
             }
@@ -299,6 +304,40 @@ namespace Ocore.desktop.Services
                 }
 
                 throw;
+            }
+        }
+
+        private static void DeleteOldBackups(
+            string syncFolder,
+            string newestBackupPath)
+        {
+            var olderBackups = Directory.GetFiles(
+                    syncFolder,
+                    BackupPrefix + "*.db",
+                    SearchOption.TopDirectoryOnly)
+                .Where(path => !string.Equals(
+                    Path.GetFullPath(path),
+                    Path.GetFullPath(newestBackupPath),
+                    StringComparison.OrdinalIgnoreCase))
+                .Select(path => new FileInfo(path))
+                .OrderByDescending(file => file.LastWriteTimeUtc)
+                .ThenByDescending(file => file.Name, StringComparer.OrdinalIgnoreCase)
+                .Skip(MaximumBackupCount - 1)
+                .ToList();
+
+            foreach (var oldBackup in olderBackups)
+            {
+                try
+                {
+                    oldBackup.Delete();
+                }
+                catch (Exception exception)
+                {
+                    throw new IOException(
+                        "تم إنشاء النسخة الاحتياطية الجديدة بنجاح، لكن تعذر حذف النسخة الأقدم: " +
+                        oldBackup.Name,
+                        exception);
+                }
             }
         }
 
