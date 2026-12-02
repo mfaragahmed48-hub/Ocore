@@ -25,6 +25,7 @@ namespace Ocore.desktop
         private static bool ownsMutex;
 
         private MainWindow mainWindow;
+        private GoogleDriveAutoBackupScheduler autoGoogleDriveBackupScheduler;
         private bool callbackProcessing;
 
         public App()
@@ -94,6 +95,10 @@ namespace Ocore.desktop
 
                 MainWindow = mainWindow;
                 mainWindow.Show();
+
+                autoGoogleDriveBackupScheduler =
+                    new GoogleDriveAutoBackupScheduler();
+                autoGoogleDriveBackupScheduler.Start();
 
                 if (e.Args != null && e.Args.Length > 0)
                 {
@@ -474,6 +479,12 @@ namespace Ocore.desktop
             }
 
             ownsMutex = false;
+
+            if (autoGoogleDriveBackupScheduler != null)
+            {
+                autoGoogleDriveBackupScheduler.Dispose();
+                autoGoogleDriveBackupScheduler = null;
+            }
 
             if (applicationMutex != null)
             {

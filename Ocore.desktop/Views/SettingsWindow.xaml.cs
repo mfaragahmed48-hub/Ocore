@@ -1,14 +1,15 @@
 ﻿
-using System;
-using System.IO;
-using System.Data.SQLite;
-using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Media.Imaging;
 using Microsoft.Win32;
+using Ocore.desktop.Data;
 using Ocore.desktop.Models;
 using Ocore.desktop.Services;
-using Ocore.desktop.Data;
+using System;
+using System.Data.SQLite;
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media.Imaging;
 
 namespace Ocore.desktop.Views
 {
@@ -41,6 +42,7 @@ namespace Ocore.desktop.Views
             ConfigureClearButton();
             ConfigureDrugCatalogImportButton();
             ConfigureCloudAccountSection();
+            ConfigureAutoBackupSettings();
         }
 
         // التحقق من أن المستخدم مدير النظام وحسابه نشط
@@ -446,6 +448,79 @@ LIMIT 1;";
             }
         }
 
+
+        private void ConfigureAutoBackupSettings()
+        {
+            bool isManager = IsCurrentUserManager();
+            GoogleDriveAutoBackupSection.Visibility =
+                isManager ? Visibility.Visible : Visibility.Collapsed;
+
+            if (!isManager)
+                return;
+
+            GoogleDriveAutoBackupSettings settings =
+                GoogleDriveAutoBackupScheduler.LoadSettings();
+
+            AutoBackupEnabledCheckBox.IsChecked = settings.Enabled;
+
+            if (settings.IntervalMinutes >= 1440 &&
+                settings.IntervalMinutes % 1440 == 0)
+            {
+                AutoBackupIntervalTextBox.Text =
+                    (settings.IntervalMinutes / 1440).ToString();
+                AutoBackupIntervalUnitComboBox.SelectedIndex = 2;
+            }
+            else if (settings.IntervalMinutes >= 60 &&
+                     settings.IntervalMinutes % 60 == 0)
+            {
+                AutoBackupIntervalTextBox.Text =
+                    (settings.IntervalMinutes / 60).ToString();
+                AutoBackupIntervalUnitComboBox.SelectedIndex = 1;
+            }
+            else
+            {
+                AutoBackupIntervalTextBox.Text =
+                    settings.IntervalMinutes.ToString();
+                AutoBackupIntervalUnitComboBox.SelectedIndex = 0;
+            }
+        }
+
+        private void SaveAutoBackupSettings()
+        {
+            if (!IsCurrentUserManager())
+                return;
+
+            int value;
+            if (!int.TryParse(
+                AutoBackupIntervalTextBox.Text,
+                System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.CurrentCulture,
+                out value) || value <= 0)
+            {
+                throw new InvalidOperationException(
+                    "أدخل مدة صحيحة للنسخ الاحتياطي التلقائي.");
+            }
+
+            var selectedUnit =
+                AutoBackupIntervalUnitComboBox.SelectedItem as ComboBoxItem;
+
+            int multiplier = selectedUnit == null
+                ? 1
+                : Convert.ToInt32(selectedUnit.Tag);
+
+            int intervalMinutes = checked(value * multiplier);
+
+            if (intervalMinutes < 1 || intervalMinutes > 10080)
+            {
+                throw new InvalidOperationException(
+                    "مدة النسخ يجب أن تكون من دقيقة واحدة إلى 7 أيام.");
+            }
+
+            GoogleDriveAutoBackupScheduler.SaveSettings(
+                AutoBackupEnabledCheckBox.IsChecked == true,
+                intervalMinutes);
+        }
+
         private void SaveSettingsButton_Click(
             object sender,
             RoutedEventArgs e)
@@ -499,6 +574,8 @@ LIMIT 1;";
                 settingsService.SaveSettings(
                     currentUserId,
                     settings);
+
+                SaveAutoBackupSettings();
 
                 MessageBox.Show(
                     "تم حفظ إعدادات الصيدلية والشعار بنجاح.",
