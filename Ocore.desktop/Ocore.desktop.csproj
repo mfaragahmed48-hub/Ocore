@@ -179,6 +179,7 @@
     <Compile Include="Services\DeviceEnrollmentService.cs" />
     <Compile Include="Services\DeviceRequestSigner.cs" />
     <Compile Include="Services\ExpenseService.cs" />
+    <Compile Include="Services\GoogleDriveBackupService.cs" />
     <Compile Include="Services\GoogleDriveOAuthService.cs" />
     <Compile Include="Services\InventoryAuditQueryService.cs" />
     <Compile Include="Services\InventoryAuditService.cs" />
