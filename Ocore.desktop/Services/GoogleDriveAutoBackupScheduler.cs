@@ -12,6 +12,7 @@ namespace Ocore.desktop.Services
     {
         public bool Enabled { get; set; }
         public int IntervalMinutes { get; set; }
+        public int RetentionCount { get; set; }
         public DateTime? LastSavedToDriveFolderUtc { get; set; }
         public string PendingBackupPath { get; set; }
         public string LastSyncNote { get; set; }
@@ -47,6 +48,7 @@ namespace Ocore.desktop.Services
             {
                 Enabled = true,
                 IntervalMinutes = 1440,
+                RetentionCount = 7,
                 LastSavedToDriveFolderUtc = null,
                 PendingBackupPath = null,
                 LastSyncNote = null
@@ -60,6 +62,7 @@ namespace Ocore.desktop.Services
                 string[] values = File.ReadAllLines(SettingsFilePath);
                 bool enabled;
                 int interval;
+                int retentionCount;
                 long ticks;
 
                 if (values.Length > 0 &&
@@ -69,7 +72,7 @@ namespace Ocore.desktop.Services
                 if (values.Length > 1 &&
                     int.TryParse(values[1], NumberStyles.Integer,
                         CultureInfo.InvariantCulture, out interval) &&
-                    interval >= 1 && interval <= 10080)
+                    interval >= 1 && interval <= 525600)
                     settings.IntervalMinutes = interval == 60 ? 1440 : interval;
 
                 if (values.Length > 2 &&
@@ -86,6 +89,13 @@ namespace Ocore.desktop.Services
                 if (values.Length > 4 &&
                     !string.IsNullOrWhiteSpace(values[4]))
                     settings.LastSyncNote = values[4];
+
+                // Older settings files have no sixth line; retain the default of 7.
+                if (values.Length > 5 &&
+                    int.TryParse(values[5], NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out retentionCount) &&
+                    retentionCount >= 1 && retentionCount <= 100)
+                    settings.RetentionCount = retentionCount;
             }
             catch
             {
@@ -97,18 +107,25 @@ namespace Ocore.desktop.Services
 
         public static void SaveSettings(
             bool enabled,
-            int intervalMinutes)
+            int intervalMinutes,
+            int retentionCount)
         {
-            if (intervalMinutes < 1 || intervalMinutes > 10080)
+            if (intervalMinutes < 1 || intervalMinutes > 525600)
                 throw new ArgumentOutOfRangeException(
                     "intervalMinutes",
-                    "مدة النسخ يجب أن تكون من دقيقة واحدة إلى 7 أيام.");
+                    "مدة النسخ يجب أن تكون من دقيقة واحدة إلى 365 يومًا.");
+
+            if (retentionCount < 1 || retentionCount > 100)
+                throw new ArgumentOutOfRangeException(
+                    "retentionCount",
+                    "عدد النسخ المحلية يجب أن يكون من 1 إلى 100.");
 
             GoogleDriveAutoBackupSettings current = LoadSettings();
             WriteSettings(new GoogleDriveAutoBackupSettings
             {
                 Enabled = enabled,
                 IntervalMinutes = intervalMinutes,
+                RetentionCount = retentionCount,
                 LastSavedToDriveFolderUtc = current.LastSavedToDriveFolderUtc,
                 PendingBackupPath = current.PendingBackupPath,
                 LastSyncNote = current.LastSyncNote
@@ -136,7 +153,8 @@ namespace Ocore.desktop.Services
 
         private static void DeleteOldLocalBackups(
             string backupFolder,
-            string newestBackupPath)
+            string newestBackupPath,
+            int retentionCount)
         {
             if (string.IsNullOrWhiteSpace(backupFolder) ||
                 !Directory.Exists(backupFolder))
@@ -146,14 +164,10 @@ namespace Ocore.desktop.Services
                     backupFolder,
                     "OCORE_Daily_Auto_*.db",
                     SearchOption.TopDirectoryOnly)
-                .Where(path => !string.Equals(
-                    Path.GetFullPath(path),
-                    Path.GetFullPath(newestBackupPath),
-                    StringComparison.OrdinalIgnoreCase))
                 .Select(path => new FileInfo(path))
                 .OrderByDescending(file => file.LastWriteTimeUtc)
                 .ThenByDescending(file => file.Name, StringComparer.OrdinalIgnoreCase)
-                .Skip(6)
+                .Skip(retentionCount)
                 .ToList();
 
             foreach (var oldBackup in oldBackups)
@@ -165,7 +179,7 @@ namespace Ocore.desktop.Services
                 catch (Exception exception)
                 {
                     throw new IOException(
-                        "تم إنشاء النسخة اليومية الجديدة، لكن تعذر حذف النسخة المحلية الأقدم: " +
+                        "تم إنشاء النسخة المحلية الجديدة، لكن تعذر حذف النسخة المحلية الأقدم: " +
                         oldBackup.Name,
                         exception);
                 }
@@ -187,7 +201,8 @@ namespace Ocore.desktop.Services
                         CultureInfo.InvariantCulture)
                     : "0",
                 settings.PendingBackupPath ?? string.Empty,
-                settings.LastSyncNote ?? string.Empty
+                settings.LastSyncNote ?? string.Empty,
+                settings.RetentionCount.ToString(CultureInfo.InvariantCulture)
             };
 
             File.WriteAllLines(temporaryPath, values);
@@ -269,16 +284,19 @@ namespace Ocore.desktop.Services
                     SavePendingBackupPath(localBackupPath);
                 }
 
+                // Keep the newest configured number of local automatic backups.
+                // Cleanup runs only after the new backup has been created successfully.
                 DeleteOldLocalBackups(
                     Path.GetDirectoryName(localBackupPath),
-                    localBackupPath);
+                    localBackupPath,
+                    settings.RetentionCount);
 
                 // النسخة المحلية اليومية مستقلة عن إعداد Google Drive.
                 // إذا لم يتم إعداد Drive، نكمل دورة النسخ المحلية ولا نكرر نفس الملف.
                 if (!GoogleDriveSyncFolderSettingsService.IsConfigured)
                 {
                     CompleteBackup(
-                        "تم حفظ النسخة الاحتياطية اليومية محليًا بنجاح. لم يتم إعداد Google Drive للمزامنة.");
+                        "تم حفظ النسخة الاحتياطية محليًا بنجاح. لم يتم إعداد Google Drive للمزامنة.");
 
                     nextAttemptUtc = DateTime.MinValue;
                     return;
