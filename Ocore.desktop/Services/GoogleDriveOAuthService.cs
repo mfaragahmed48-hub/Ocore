@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Configuration;
-using System.Xml;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -58,59 +57,10 @@ namespace Ocore.desktop.Services
     public sealed class GoogleDriveOAuthService
     {
         private const string ClientId =
-            "596650209050-hdq782umii9cdut8t1ejgsud0u8oltcn.apps.googleusercontent.com";
+            "596650209050-51jkv9qsd9gbm5117k5sebdc6ma4rnmo.apps.googleusercontent.com";
 
         private const string DriveScope =
             "https://www.googleapis.com/auth/drive.file";
-
-        private static string GetClientSecret()
-        {
-            string configPath = Path.Combine(
-                AppDomain.CurrentDomain.BaseDirectory,
-                "GoogleOAuth.local.config");
-
-            if (!File.Exists(configPath))
-            {
-                throw new InvalidOperationException(
-                    "ملف GoogleOAuth.local.config غير موجود في مجلد تشغيل Ocore: " +
-                    configPath);
-            }
-
-            try
-            {
-                var document = new XmlDocument();
-                document.XmlResolver = null;
-                document.Load(configPath);
-
-                XmlNode setting = document.SelectSingleNode(
-                    "/appSettings/add[@key='GoogleOAuthClientSecret']");
-
-                string clientSecret = setting == null
-                    ? null
-                    : setting.Attributes["value"] == null
-                        ? null
-                        : setting.Attributes["value"].Value;
-
-                if (string.IsNullOrWhiteSpace(clientSecret) ||
-                    string.Equals(
-                        clientSecret.Trim(),
-                        "ضع_Client_Secret_هنا",
-                        StringComparison.Ordinal))
-                {
-                    throw new InvalidOperationException(
-                        "ملف GoogleOAuth.local.config موجود، لكن قيمة GoogleOAuthClientSecret غير مضبوطة.");
-                }
-
-                return clientSecret.Trim();
-            }
-            catch (XmlException ex)
-            {
-                throw new InvalidOperationException(
-                    "ملف GoogleOAuth.local.config يحتوي على XML غير صالح: " +
-                    ex.Message,
-                    ex);
-            }
-        }
 
         private const string AuthorizationEndpoint =
             "https://accounts.google.com/o/oauth2/v2/auth";
@@ -167,7 +117,6 @@ namespace Ocore.desktop.Services
                 var values = new Dictionary<string, string>
                 {
                     { "client_id", ClientId },
-                    { "client_secret", GetClientSecret() },
                     { "refresh_token", token.RefreshToken },
                     { "grant_type", "refresh_token" }
                 };
@@ -660,7 +609,6 @@ namespace Ocore.desktop.Services
             var values = new Dictionary<string, string>
             {
                 { "client_id", ClientId },
-                { "client_secret", GetClientSecret() },
                 { "code", authorizationCode },
                 { "code_verifier", verifier },
                 { "grant_type", "authorization_code" },

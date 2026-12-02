@@ -605,9 +605,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="App.config" />
-    <None Include="GoogleOAuth.local.config" Condition="Exists('GoogleOAuth.local.config')">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
   </ItemGroup>
   <ItemGroup>
     <Folder Include="Converters\" />
@@ -633,11 +630,4 @@
     <PreBuildEvent>copy /Y "$(ProjectDir)App.config" "$(TargetPath).config"</PreBuildEvent>
   </PropertyGroup>
 
-  <Target Name="CopyGoogleOAuthLocalConfig" AfterTargets="Build">
-    <Copy
-      SourceFiles="$(ProjectDir)GoogleOAuth.local.config"
-      DestinationFiles="$(TargetDir)GoogleOAuth.local.config"
-      SkipUnchangedFiles="true"
-      Condition="Exists('$(ProjectDir)GoogleOAuth.local.config')" />
-  </Target>
 </Project>
