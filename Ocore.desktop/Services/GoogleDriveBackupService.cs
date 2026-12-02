@@ -40,7 +40,7 @@ namespace Ocore.desktop.Services
         private const string BackupFolderName = "Ocore Backups";
         private const string BackupMarkerKey = "ocoreBackup";
         private const string BackupMarkerValue = "true";
-        private const int MaximumCloudBackupCount = 7;
+        private const int MaximumCloudBackupCount = 3;
 
         private static readonly HttpClient HttpClient = CreateHttpClient();
 
