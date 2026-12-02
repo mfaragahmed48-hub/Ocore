@@ -674,7 +674,7 @@ namespace Ocore.desktop.Services
                     "/files?q=" + Uri.EscapeDataString(query) +
                     "&pageSize=1000" +
                     "&orderBy=createdTime desc" +
-                    "&fields=nextPageToken,files(id,name,createdTime,appProperties)";
+                    "&fields=nextPageToken,files(id,name,createdTime,size,appProperties)";
 
                 if (!string.IsNullOrWhiteSpace(pageToken))
                 {
