@@ -464,28 +464,20 @@ LIMIT 1;";
             AutoBackupEnabledCheckBox.IsChecked = settings.Enabled;
 
             string lastBackupText =
-                settings.LastSuccessfulBackupUtc.HasValue
-                    ? "آخر رفع ناجح: " +
-                      settings.LastSuccessfulBackupUtc.Value.ToLocalTime()
+                settings.LastSavedToDriveFolderUtc.HasValue
+                    ? "آخر حفظ في مجلد Drive المتزامن: " +
+                      settings.LastSavedToDriveFolderUtc.Value.ToLocalTime()
                           .ToString("yyyy/MM/dd hh:mm tt",
                               System.Globalization.CultureInfo.CurrentCulture)
-                    : "لم يتم تسجيل رفع تلقائي ناجح حتى الآن.";
+                    : "لم يتم تسجيل حفظ تلقائي في مجلد Drive حتى الآن.";
 
-            if (!string.IsNullOrWhiteSpace(settings.LastRetentionWarning))
-            {
-                AutoBackupStatusText.Text =
-                    lastBackupText + "\nتنبيه بخصوص النسخ القديمة: " +
-                    settings.LastRetentionWarning;
-                AutoBackupStatusText.Foreground =
-                    System.Windows.Media.Brushes.DarkRed;
-            }
-            else
-            {
-                AutoBackupStatusText.Text = lastBackupText +
-                    "\nحالة تنظيف النسخ القديمة: لا توجد مشكلة مسجلة.";
-                AutoBackupStatusText.Foreground =
-                    System.Windows.Media.Brushes.DarkSlateGray;
-            }
+            AutoBackupStatusText.Text = lastBackupText;
+
+            if (!string.IsNullOrWhiteSpace(settings.LastSyncNote))
+                AutoBackupStatusText.Text += "\n" + settings.LastSyncNote;
+
+            AutoBackupStatusText.Foreground =
+                System.Windows.Media.Brushes.DarkSlateGray;
 
             if (settings.IntervalMinutes >= 1440 &&
                 settings.IntervalMinutes % 1440 == 0)

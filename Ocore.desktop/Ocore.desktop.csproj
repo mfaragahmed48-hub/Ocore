@@ -139,6 +139,7 @@
     <Compile Include="Data\BackupLocationSettingsService.cs" />
     <Compile Include="Data\DatabaseBackupService.cs" />
     <Compile Include="Data\DatabaseLocationSettingsService.cs" />
+    <Compile Include="Data\GoogleDriveSyncFolderSettingsService.cs" />
     <Compile Include="Data\InventoryAuditSchema.cs" />
     <Compile Include="Data\InventoryCostLayerSchema.cs" />
     <Compile Include="Data\ProductCodeMigration.cs" />
@@ -625,9 +626,7 @@
     <Error Condition="!Exists('..\packages\SourceGear.sqlite3.3.53.4\build\net471\SourceGear.sqlite3.targets')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\SourceGear.sqlite3.3.53.4\build\net471\SourceGear.sqlite3.targets'))" />
   </Target>
   <Import Project="..\packages\SourceGear.sqlite3.3.53.4\build\net471\SourceGear.sqlite3.targets" Condition="Exists('..\packages\SourceGear.sqlite3.3.53.4\build\net471\SourceGear.sqlite3.targets')" />
- 
   <PropertyGroup>
     <PreBuildEvent>copy /Y "$(ProjectDir)App.config" "$(TargetPath).config"</PreBuildEvent>
   </PropertyGroup>
-
 </Project>

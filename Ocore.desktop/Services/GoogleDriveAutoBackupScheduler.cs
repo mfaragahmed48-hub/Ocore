@@ -11,9 +11,9 @@ namespace Ocore.desktop.Services
     {
         public bool Enabled { get; set; }
         public int IntervalMinutes { get; set; }
-        public DateTime? LastSuccessfulBackupUtc { get; set; }
+        public DateTime? LastSavedToDriveFolderUtc { get; set; }
         public string PendingBackupPath { get; set; }
-        public string LastRetentionWarning { get; set; }
+        public string LastSyncNote { get; set; }
     }
 
     public sealed class GoogleDriveAutoBackupScheduler : IDisposable
@@ -46,9 +46,9 @@ namespace Ocore.desktop.Services
             {
                 Enabled = true,
                 IntervalMinutes = 60,
-                LastSuccessfulBackupUtc = null,
+                LastSavedToDriveFolderUtc = null,
                 PendingBackupPath = null,
-                LastRetentionWarning = null
+                LastSyncNote = null
             };
 
             try
@@ -75,7 +75,7 @@ namespace Ocore.desktop.Services
                     long.TryParse(values[2], NumberStyles.Integer,
                         CultureInfo.InvariantCulture, out ticks) &&
                     ticks > 0 && ticks <= DateTime.MaxValue.Ticks)
-                    settings.LastSuccessfulBackupUtc =
+                    settings.LastSavedToDriveFolderUtc =
                         new DateTime(ticks, DateTimeKind.Utc);
 
                 if (values.Length > 3 &&
@@ -84,7 +84,7 @@ namespace Ocore.desktop.Services
 
                 if (values.Length > 4 &&
                     !string.IsNullOrWhiteSpace(values[4]))
-                    settings.LastRetentionWarning = values[4];
+                    settings.LastSyncNote = values[4];
             }
             catch
             {
@@ -108,9 +108,9 @@ namespace Ocore.desktop.Services
             {
                 Enabled = enabled,
                 IntervalMinutes = intervalMinutes,
-                LastSuccessfulBackupUtc = current.LastSuccessfulBackupUtc,
+                LastSavedToDriveFolderUtc = current.LastSavedToDriveFolderUtc,
                 PendingBackupPath = current.PendingBackupPath,
-                LastRetentionWarning = current.LastRetentionWarning
+                LastSyncNote = current.LastSyncNote
             });
         }
 
@@ -121,15 +121,15 @@ namespace Ocore.desktop.Services
             WriteSettings(current);
         }
 
-        private static void CompleteBackup(string retentionWarning)
+        private static void CompleteBackup(string syncNote)
         {
             GoogleDriveAutoBackupSettings current = LoadSettings();
-            current.LastSuccessfulBackupUtc = DateTime.UtcNow;
+            current.LastSavedToDriveFolderUtc = DateTime.UtcNow;
             current.PendingBackupPath = null;
-            current.LastRetentionWarning =
-                string.IsNullOrWhiteSpace(retentionWarning)
+            current.LastSyncNote =
+                string.IsNullOrWhiteSpace(syncNote)
                     ? null
-                    : retentionWarning.Replace("\r", " ").Replace("\n", " ");
+                    : syncNote.Replace("\r", " ").Replace("\n", " ");
             WriteSettings(current);
         }
 
@@ -143,12 +143,12 @@ namespace Ocore.desktop.Services
             {
                 settings.Enabled.ToString(CultureInfo.InvariantCulture),
                 settings.IntervalMinutes.ToString(CultureInfo.InvariantCulture),
-                settings.LastSuccessfulBackupUtc.HasValue
-                    ? settings.LastSuccessfulBackupUtc.Value.Ticks.ToString(
+                settings.LastSavedToDriveFolderUtc.HasValue
+                    ? settings.LastSavedToDriveFolderUtc.Value.Ticks.ToString(
                         CultureInfo.InvariantCulture)
                     : "0",
                 settings.PendingBackupPath ?? string.Empty,
-                settings.LastRetentionWarning ?? string.Empty
+                settings.LastSyncNote ?? string.Empty
             };
 
             File.WriteAllLines(temporaryPath, values);
@@ -190,15 +190,13 @@ namespace Ocore.desktop.Services
                     return;
 
                 DateTime now = DateTime.UtcNow;
-                if (settings.LastSuccessfulBackupUtc.HasValue &&
-                    now - settings.LastSuccessfulBackupUtc.Value <
+                if (settings.LastSavedToDriveFolderUtc.HasValue &&
+                    now - settings.LastSavedToDriveFolderUtc.Value <
                     TimeSpan.FromMinutes(settings.IntervalMinutes))
                     return;
 
                 string localBackupPath = settings.PendingBackupPath;
 
-                // أعد استخدام نفس اللقطة عند إعادة المحاولة؛ لا تنشئ ملفًا
-                // جديدًا إذا كان رفع المحاولة السابقة قد اكتمل دون وصول التأكيد.
                 if (string.IsNullOrWhiteSpace(localBackupPath) ||
                     !File.Exists(localBackupPath))
                 {
@@ -232,31 +230,21 @@ namespace Ocore.desktop.Services
                     SavePendingBackupPath(localBackupPath);
                 }
 
-                // أنشئ واحفظ اللقطة المحلية في موعدها حتى عند غياب الاتصال.
-                // اتركها معلقة ثم ارفع نفس الملف عند عودة Google Drive.
-                if (!new GoogleDriveOAuthService().IsConnected)
+                // احتفظ باللقطة المحلية معلقة حتى يتم نسخها إلى مجلد Drive المتزامن.
+                if (!GoogleDriveSyncFolderSettingsService.IsConfigured)
                     return;
 
-                GoogleDriveBackupUploadResult uploadResult =
-                    await new GoogleDriveBackupService().UploadBackupAsync(
-                        localBackupPath,
-                        CancellationToken.None).ConfigureAwait(false);
+                await new GoogleDriveBackupService().UploadBackupAsync(
+                    localBackupPath,
+                    CancellationToken.None).ConfigureAwait(false);
 
-                string retentionWarning =
-                    uploadResult.RetentionCompleted
-                        ? null
-                        : uploadResult.RetentionWarning ??
-                          "تم رفع النسخة، لكن لم يتم تأكيد اكتمال سياسة الاحتفاظ بآخر 3 نسخ.";
+                CompleteBackup(
+                    "تم حفظ النسخة داخل مجلد Drive المتزامن. اكتمال رفعها للسحابة يتم عبر Google Drive for desktop ويجب التحقق منه من أيقونة المزامنة.");
 
-                // نجاح الرفع مستقل عن نجاح تنظيف النسخ القديمة.
-                // نحفظ وقت النجاح ونزيل اللقطة المعلقة حتى لو فشل التنظيف.
-                CompleteBackup(retentionWarning);
                 nextAttemptUtc = DateTime.MinValue;
             }
             catch (Exception)
             {
-                // A failed attempt never updates the last-success timestamp
-                // and never deletes older Drive backups. Retry after five minutes.
                 nextAttemptUtc = DateTime.UtcNow.Add(RetryDelay);
             }
             finally

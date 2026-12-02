@@ -49,12 +49,10 @@ namespace Ocore.desktop.Views
             if (restorePrepared)
                 return;
 
-            var oauthService = new GoogleDriveOAuthService();
-
-            if (!oauthService.IsConnected)
+            if (!GoogleDriveSyncFolderSettingsService.IsConfigured)
             {
                 MessageBox.Show(
-                    "حساب Google Drive غير متصل. اربط الحساب من إعدادات البرنامج أولاً.",
+                    "لم يتم إعداد مجلد Google Drive. اختر مجلد My Drive من إعدادات البرنامج أولاً.",
                     "O CORE - Google Drive",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
@@ -67,7 +65,7 @@ namespace Ocore.desktop.Views
             {
                 UploadDriveBackupButton.IsEnabled = false;
                 BackupStatusText.Text =
-                    "جارٍ إنشاء نسخة محلية وفحص سلامتها قبل الرفع إلى Google Drive...";
+                    "جارٍ إنشاء نسخة محلية وفحص سلامتها قبل حفظها في مجلد Google Drive المتزامن...";
 
                 string backupFolder =
                     BackupLocationSettingsService.GetBackupFolder();
@@ -94,7 +92,7 @@ namespace Ocore.desktop.Views
                 }
 
                 BackupStatusText.Text =
-                    "تم إنشاء النسخة المحلية وفحصها. جارٍ رفعها إلى Google Drive...";
+                    "تم فحص النسخة. جارٍ نسخها إلى مجلد Google Drive المتزامن...";
 
                 var driveBackupService = new GoogleDriveBackupService();
 
@@ -106,21 +104,10 @@ namespace Ocore.desktop.Views
                 LoadBackups();
 
                 string successMessage =
-                    "تم رفع النسخة الاحتياطية إلى Google Drive بنجاح.\n\n" +
+                    "تم حفظ النسخة داخل مجلد Google Drive المتزامن.\n\n" +
                     "اسم النسخة: " + uploadResult.UploadedFile.Name + "\n" +
-                    "النسخة المحلية محفوظة في:\n" + localBackupPath;
-
-                if (!uploadResult.RetentionCompleted &&
-                    !string.IsNullOrWhiteSpace(uploadResult.RetentionWarning))
-                {
-                    successMessage +=
-                        "\n\nتنبيه: " + uploadResult.RetentionWarning;
-                }
-                else
-                {
-                    successMessage +=
-                        "\n\nتم تطبيق سياسة الاحتفاظ بآخر 7 نسخ على Google Drive.";
-                }
+                    "مكان الحفظ: " + uploadResult.SyncFolderPath +
+                    "\n\nسيقوم Google Drive for desktop برفع الملف تلقائيًا في الخلفية. تحقق من اكتمال المزامنة من أيقونة Google Drive؛ Ocore لا يستطيع تأكيد اكتمال الرفع السحابي من المجلد المحلي وحده.";
 
                 BackupStatusText.Text = successMessage;
 
@@ -128,9 +115,7 @@ namespace Ocore.desktop.Views
                     successMessage,
                     "O CORE - Google Drive",
                     MessageBoxButton.OK,
-                    uploadResult.RetentionCompleted
-                        ? MessageBoxImage.Information
-                        : MessageBoxImage.Warning);
+                    MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -142,7 +127,7 @@ namespace Ocore.desktop.Views
                         : string.Empty;
 
                 BackupStatusText.Text =
-                    "تعذر إكمال الرفع إلى Google Drive: " +
+                    "تعذر حفظ النسخة في مجلد Google Drive: " +
                     ex.Message + localNote;
 
                 Ocore.desktop.ErrorDialog.Show(
@@ -221,7 +206,7 @@ namespace Ocore.desktop.Views
 
                 BackupStatusText.Text =
                     backupItems.Count == 0
-                    ? "لا توجد نسخ احتياطية محلية حاليًا. يمكنك عرض نسخ Google Drive."
+                    ? "لا توجد نسخ احتياطية محلية حاليًا. يمكنك عرض نسخ مجلد Drive المتزامن."
                     : "عدد النسخ الاحتياطية المحلية: " + backupItems.Count;
             }
             catch (Exception ex)
@@ -237,10 +222,10 @@ namespace Ocore.desktop.Views
             if (restorePrepared)
                 return;
 
-            if (!new GoogleDriveOAuthService().IsConnected)
+            if (!GoogleDriveSyncFolderSettingsService.IsConfigured)
             {
                 MessageBox.Show(
-                    "حساب Google Drive غير متصل. اربط الحساب من إعدادات البرنامج أولاً.",
+                    "لم يتم إعداد مجلد Google Drive. اختر مجلد My Drive من إعدادات البرنامج أولاً.",
                     "O CORE - Google Drive",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
@@ -251,7 +236,8 @@ namespace Ocore.desktop.Views
             {
                 LoadDriveBackupsButton.IsEnabled = false;
                 RestoreBackupButton.IsEnabled = false;
-                BackupStatusText.Text = "جارٍ تحميل قائمة النسخ الاحتياطية من Google Drive...";
+                BackupStatusText.Text =
+                    "جارٍ قراءة النسخ الموجودة في مجلد Google Drive المتزامن...";
 
                 var driveService = new GoogleDriveBackupService();
                 var driveBackups = await driveService.ListBackupsAsync(
@@ -276,7 +262,7 @@ namespace Ocore.desktop.Views
                         FileName = item.Name,
                         CreationDate = createdText,
                         FileSize = FormatFileSize(item.Size),
-                        BackupType = "Google Drive"
+                        BackupType = "مجلد Drive المتزامن"
                     });
                 }
 
@@ -285,16 +271,16 @@ namespace Ocore.desktop.Views
                 BackupsGrid.SelectedItem = null;
 
                 BackupStatusText.Text = items.Count == 0
-                    ? "لا توجد نسخ Ocore على Google Drive."
-                    : "عدد النسخ الموجودة على Google Drive: " + items.Count +
+                    ? "لا توجد نسخ Ocore داخل مجلد Drive المحدد. تأكد من اختيار My Drive وانتظار مزامنة الملفات."
+                    : "عدد النسخ الموجودة في مجلد Drive المتزامن: " + items.Count +
                       ". اختر نسخة ثم اضغط استعادة النسخة المحددة.";
             }
             catch (Exception ex)
             {
                 BackupStatusText.Text =
-                    "تعذر تحميل نسخ Google Drive: " + ex.Message;
+                    "تعذر قراءة النسخ من مجلد Google Drive: " + ex.Message;
                 Ocore.desktop.ErrorDialog.Show(
-                    "تحميل نسخ Google Drive",
+                    "قراءة نسخ Google Drive",
                     ex);
             }
             finally
@@ -567,7 +553,7 @@ namespace Ocore.desktop.Views
                 if (isDriveBackup)
                 {
                     BackupStatusText.Text =
-                        "جارٍ تنزيل النسخة من Google Drive وفحصها...";
+                        "جارٍ قراءة النسخة من مجلد Drive المتزامن وفحصها...";
 
                     string backupFolder =
                         BackupLocationSettingsService.GetBackupFolder();

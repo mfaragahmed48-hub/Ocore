@@ -291,7 +291,7 @@
                                        TextWrapping="Wrap"
                                        Margin="0,0,0,14"/>
                             <Button x:Name="GoogleDriveSettingsButton"
-                                    Content="⚙ إعداد وربط Google Drive"
+                                    Content="⚙ إعداد مجلد Google Drive"
                                     Width="250"
                                     Height="43"
                                     HorizontalAlignment="Right"

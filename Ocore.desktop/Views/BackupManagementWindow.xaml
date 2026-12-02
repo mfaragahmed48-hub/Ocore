@@ -91,7 +91,7 @@
                                VerticalAlignment="Center"/>
 
                     <Button x:Name="UploadDriveBackupButton"
-                            Content="رفع نسخة الآن إلى Google Drive"
+                            Content="حفظ نسخة في Google Drive"
                             Width="220"
                             Height="34"
                             Margin="0,0,8,0"
@@ -103,7 +103,7 @@
                             Cursor="Hand"/>
 
                     <Button x:Name="LoadDriveBackupsButton"
-                            Content="عرض نسخ Google Drive"
+                            Content="عرض نسخ مجلد Drive"
                             Width="175"
                             Height="34"
                             Margin="0,0,8,0"
