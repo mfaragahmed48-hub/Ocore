@@ -235,13 +235,17 @@ namespace Ocore.desktop.Services
                 }
             }
 
+            // القائمة لا تعرض إلا ملفات Ocore_Drive_ داخل مجلد النسخ،
+            // لذلك لا نعتمد على appProperties وحدها؛ فقد لا تكون موجودة
+            // في بعض النسخ القديمة أو الملفات التي أُنشئت قبل إضافة العلامة.
             if (metadata == null ||
                 !string.Equals(metadata.Id, fileId, StringComparison.Ordinal) ||
-                metadata.AppProperties == null ||
-                !metadata.AppProperties.ContainsKey(BackupMarkerKey) ||
-                metadata.AppProperties[BackupMarkerKey] != BackupMarkerValue ||
+                string.IsNullOrWhiteSpace(metadata.Name) ||
+                !metadata.Name.StartsWith(
+                    "OCORE_Drive_",
+                    StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(
-                    Path.GetExtension(metadata.Name ?? string.Empty),
+                    Path.GetExtension(metadata.Name),
                     ".db",
                     StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(
@@ -250,7 +254,7 @@ namespace Ocore.desktop.Services
                     StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(
-                    "الملف المحدد ليس نسخة Ocore احتياطية معتمدة.");
+                    "تعذر اعتماد الملف كنسخة Ocore. يجب أن يكون اسمه بادئة OCORE_Drive_ وامتداده .db ونوعه application/x-sqlite3.");
             }
 
             string downloadUrl = DriveApiBase +
