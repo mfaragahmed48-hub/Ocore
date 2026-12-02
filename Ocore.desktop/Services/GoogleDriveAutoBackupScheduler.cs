@@ -1,9 +1,10 @@
-﻿using System;
+﻿using Ocore.desktop.Data;
+using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Ocore.desktop.Data;
 
 namespace Ocore.desktop.Services
 {
@@ -45,7 +46,7 @@ namespace Ocore.desktop.Services
             var settings = new GoogleDriveAutoBackupSettings
             {
                 Enabled = true,
-                IntervalMinutes = 60,
+                IntervalMinutes = 1440,
                 LastSavedToDriveFolderUtc = null,
                 PendingBackupPath = null,
                 LastSyncNote = null
@@ -69,7 +70,7 @@ namespace Ocore.desktop.Services
                     int.TryParse(values[1], NumberStyles.Integer,
                         CultureInfo.InvariantCulture, out interval) &&
                     interval >= 1 && interval <= 10080)
-                    settings.IntervalMinutes = interval;
+                    settings.IntervalMinutes = interval == 60 ? 1440 : interval;
 
                 if (values.Length > 2 &&
                     long.TryParse(values[2], NumberStyles.Integer,
@@ -131,6 +132,44 @@ namespace Ocore.desktop.Services
                     ? null
                     : syncNote.Replace("\r", " ").Replace("\n", " ");
             WriteSettings(current);
+        }
+
+        private static void DeleteOldLocalBackups(
+            string backupFolder,
+            string newestBackupPath)
+        {
+            if (string.IsNullOrWhiteSpace(backupFolder) ||
+                !Directory.Exists(backupFolder))
+                return;
+
+            var oldBackups = Directory.GetFiles(
+                    backupFolder,
+                    "OCORE_Daily_Auto_*.db",
+                    SearchOption.TopDirectoryOnly)
+                .Where(path => !string.Equals(
+                    Path.GetFullPath(path),
+                    Path.GetFullPath(newestBackupPath),
+                    StringComparison.OrdinalIgnoreCase))
+                .Select(path => new FileInfo(path))
+                .OrderByDescending(file => file.LastWriteTimeUtc)
+                .ThenByDescending(file => file.Name, StringComparer.OrdinalIgnoreCase)
+                .Skip(6)
+                .ToList();
+
+            foreach (var oldBackup in oldBackups)
+            {
+                try
+                {
+                    oldBackup.Delete();
+                }
+                catch (Exception exception)
+                {
+                    throw new IOException(
+                        "تم إنشاء النسخة اليومية الجديدة، لكن تعذر حذف النسخة المحلية الأقدم: " +
+                        oldBackup.Name,
+                        exception);
+                }
+            }
         }
 
         private static void WriteSettings(
@@ -230,16 +269,27 @@ namespace Ocore.desktop.Services
                     SavePendingBackupPath(localBackupPath);
                 }
 
-                // احتفظ باللقطة المحلية معلقة حتى يتم نسخها إلى مجلد Drive المتزامن.
+                DeleteOldLocalBackups(
+                    Path.GetDirectoryName(localBackupPath),
+                    localBackupPath);
+
+                // النسخة المحلية اليومية مستقلة عن إعداد Google Drive.
+                // إذا لم يتم إعداد Drive، نكمل دورة النسخ المحلية ولا نكرر نفس الملف.
                 if (!GoogleDriveSyncFolderSettingsService.IsConfigured)
+                {
+                    CompleteBackup(
+                        "تم حفظ النسخة الاحتياطية اليومية محليًا بنجاح. لم يتم إعداد Google Drive للمزامنة.");
+
+                    nextAttemptUtc = DateTime.MinValue;
                     return;
+                }
 
                 await new GoogleDriveBackupService().UploadBackupAsync(
                     localBackupPath,
                     CancellationToken.None).ConfigureAwait(false);
 
                 CompleteBackup(
-                    "تم حفظ النسخة داخل مجلد Drive المتزامن. اكتمال رفعها للسحابة يتم عبر Google Drive for desktop ويجب التحقق منه من أيقونة المزامنة.");
+                    "تم حفظ النسخة محليًا ونسخها إلى مجلد Drive المتزامن. تحقق من اكتمال الرفع السحابي من أيقونة Google Drive.");
 
                 nextAttemptUtc = DateTime.MinValue;
             }

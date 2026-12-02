@@ -42,6 +42,7 @@ namespace Ocore.desktop.Views
             ConfigureClearButton();
             ConfigureDrugCatalogImportButton();
             ConfigureCloudAccountSection();
+            SelectBackupFolderButton.Click += SelectBackupFolderButton_Click;
             ConfigureAutoBackupSettings();
         }
 
@@ -449,6 +450,52 @@ LIMIT 1;";
         }
 
 
+        private void SelectBackupFolderButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (!IsCurrentUserManager())
+                return;
+
+            try
+            {
+                string currentFolder =
+                    BackupLocationSettingsService.GetBackupFolder();
+
+                using (var dialog = new System.Windows.Forms.FolderBrowserDialog())
+                {
+                    dialog.Description =
+                        "اختر المجلد الذي تريد حفظ النسخ الاحتياطية اليومية داخله.";
+                    dialog.ShowNewFolderButton = true;
+
+                    if (!string.IsNullOrWhiteSpace(currentFolder) &&
+                        Directory.Exists(currentFolder))
+                        dialog.SelectedPath = currentFolder;
+
+                    if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK)
+                        return;
+
+                    BackupLocationSettingsService.SaveBackupFolder(
+                        dialog.SelectedPath);
+
+                    BackupFolderPathTextBox.Text =
+                        BackupLocationSettingsService.GetBackupFolder();
+
+                    AutoBackupStatusText.Text =
+                        "تم حفظ مجلد النسخ اليومية: " +
+                        BackupFolderPathTextBox.Text;
+                    AutoBackupStatusText.Foreground =
+                        System.Windows.Media.Brushes.DarkGreen;
+                }
+            }
+            catch (Exception ex)
+            {
+                Ocore.desktop.ErrorDialog.Show(
+                    "اختيار مجلد النسخ الاحتياطية اليومية",
+                    ex);
+            }
+        }
+
         private void ConfigureAutoBackupSettings()
         {
             bool isManager = IsCurrentUserManager();
@@ -462,14 +509,16 @@ LIMIT 1;";
                 GoogleDriveAutoBackupScheduler.LoadSettings();
 
             AutoBackupEnabledCheckBox.IsChecked = settings.Enabled;
+            BackupFolderPathTextBox.Text =
+                BackupLocationSettingsService.GetBackupFolder();
 
             string lastBackupText =
                 settings.LastSavedToDriveFolderUtc.HasValue
-                    ? "آخر حفظ في مجلد Drive المتزامن: " +
+                    ? "آخر نسخة احتياطية تلقائية: " +
                       settings.LastSavedToDriveFolderUtc.Value.ToLocalTime()
                           .ToString("yyyy/MM/dd hh:mm tt",
                               System.Globalization.CultureInfo.CurrentCulture)
-                    : "لم يتم تسجيل حفظ تلقائي في مجلد Drive حتى الآن.";
+                    : "لم يتم تسجيل نسخة احتياطية تلقائية حتى الآن.";
 
             AutoBackupStatusText.Text = lastBackupText;
 
@@ -531,6 +580,9 @@ LIMIT 1;";
                 throw new InvalidOperationException(
                     "مدة النسخ يجب أن تكون من دقيقة واحدة إلى 7 أيام.");
             }
+
+            BackupLocationSettingsService.SaveBackupFolder(
+                BackupFolderPathTextBox.Text);
 
             GoogleDriveAutoBackupScheduler.SaveSettings(
                 AutoBackupEnabledCheckBox.IsChecked == true,

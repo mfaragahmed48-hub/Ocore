@@ -321,12 +321,35 @@
                                        Foreground="#166534"
                                        Margin="0,0,0,12"/>
                             <CheckBox x:Name="AutoBackupEnabledCheckBox"
-                                      Content="تفعيل النسخ الاحتياطي التلقائي إلى Google Drive"
+                                      Content="تفعيل النسخ الاحتياطي التلقائي اليومي (محليًا، وGoogle Drive عند إعداده)"
                                       IsChecked="True"
                                       FontSize="14"
                                       FontWeight="SemiBold"
                                       Margin="0,0,0,14"/>
-                            <TextBlock Text="إنشاء نسخة ورفعها تلقائيًا كل:"
+                            <TextBlock Text="مكان حفظ النسخ اليومية على الكمبيوتر:"
+                                       Foreground="#334155"
+                                       FontSize="13"
+                                       Margin="0,0,0,8"/>
+                            <DockPanel Margin="0,0,0,14">
+                                <Button x:Name="SelectBackupFolderButton"
+                                        Content="اختيار مجلد"
+                                        Width="120"
+                                        Height="36"
+                                        DockPanel.Dock="Left"
+                                        Margin="8,0,0,0"
+                                        Background="#166534"
+                                        Foreground="White"
+                                        FontWeight="Bold"
+                                        BorderThickness="0"
+                                        Cursor="Hand"/>
+                                <TextBox x:Name="BackupFolderPathTextBox"
+                                         Height="36"
+                                         IsReadOnly="True"
+                                         VerticalContentAlignment="Center"
+                                         Padding="8"
+                                         FlowDirection="LeftToRight"/>
+                            </DockPanel>
+                            <TextBlock Text="تكرار إنشاء النسخة التلقائية كل:"
                                        Foreground="#334155"
                                        FontSize="13"
                                        Margin="0,0,0,8"/>
@@ -334,7 +357,7 @@
                                 <TextBox x:Name="AutoBackupIntervalTextBox"
                                          Width="100"
                                          Height="40"
-                                         Text="60"
+                                         Text="1"
                                          FontSize="14"
                                          VerticalContentAlignment="Center"
                                          Padding="8"
@@ -344,13 +367,13 @@
                                           Height="40"
                                           Margin="10,0,0,0"
                                           FontSize="14"
-                                          SelectedIndex="0">
+                                          SelectedIndex="2">
                                     <ComboBoxItem Content="دقيقة" Tag="1"/>
                                     <ComboBoxItem Content="ساعة" Tag="60"/>
                                     <ComboBoxItem Content="يوم" Tag="1440"/>
                                 </ComboBox>
                             </StackPanel>
-                            <TextBlock Text="المدة من دقيقة واحدة إلى 7 أيام. إذا كان البرنامج مغلقًا عند موعد النسخ، سينفذ النسخة المستحقة عند تشغيله التالي. لا تُحذف النسخ القديمة إلا بعد نجاح رفع النسخة الجديدة، ويظل الحد الأقصى 7 نسخ على Google Drive."
+                            <TextBlock Text="يتم إنشاء نسخة محلية يوميًا في المجلد الذي تختاره. يحتفظ Ocore بآخر 7 نسخ محلية، وإذا تم إعداد Google Drive فسيحفظ نسخة هناك أيضًا مع الاحتفاظ بآخر 7 نسخ سحابية. إذا كان البرنامج مغلقًا عند موعد النسخ، سينفذ النسخة المستحقة عند تشغيله التالي."
                                        Foreground="#475569"
                                        FontSize="12"
                                        TextWrapping="Wrap"
