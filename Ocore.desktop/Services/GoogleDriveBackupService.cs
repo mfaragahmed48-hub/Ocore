@@ -143,7 +143,8 @@ namespace Ocore.desktop.Services
                         await ListBackupsInFolderAsync(
                             accessToken,
                             folderId,
-                            cancellationToken).ConfigureAwait(false);
+                            cancellationToken,
+                            true).ConfigureAwait(false);
 
                     List<GoogleDriveBackupFile> orderedBackups =
                         backups
@@ -408,7 +409,8 @@ namespace Ocore.desktop.Services
                     await ListBackupsInFolderAsync(
                         accessToken,
                         folderId,
-                        cancellationToken).ConfigureAwait(false);
+                        cancellationToken,
+                        true).ConfigureAwait(false);
 
                 foreach (GoogleDriveBackupFile backup in folderBackups)
                 {
@@ -471,13 +473,6 @@ namespace Ocore.desktop.Services
                                     file.AppProperties.ContainsKey(BackupMarkerKey) &&
                                     file.AppProperties[BackupMarkerKey] == BackupMarkerValue);
 
-                    // احتياطًا إذا لم تُرجع Google appProperties، استخدم مجلد الاسم المطابق.
-                    if (existing == null && list != null && list.Files != null)
-                    {
-                        existing = list.Files.FirstOrDefault(
-                            file => !string.IsNullOrWhiteSpace(file.Id));
-                    }
-
                     if (existing != null)
                         return existing.Id;
                 }
@@ -498,7 +493,7 @@ namespace Ocore.desktop.Services
 
             using (var request = new HttpRequestMessage(
                 HttpMethod.Post,
-                DriveApiBase + "/files?fields=id,name,mimeType"))
+                DriveApiBase + "/files?fields=id,name,mimeType,appProperties"))
             {
                 request.Headers.Authorization =
                     new AuthenticationHeaderValue("Bearer", accessToken);
@@ -522,9 +517,15 @@ namespace Ocore.desktop.Services
                     GoogleDriveFileMetadata created =
                         Deserialize<GoogleDriveFileMetadata>(responseText);
 
-                    if (created == null || string.IsNullOrWhiteSpace(created.Id))
+                    if (created == null ||
+                        string.IsNullOrWhiteSpace(created.Id) ||
+                        created.AppProperties == null ||
+                        !created.AppProperties.ContainsKey(BackupMarkerKey) ||
+                        created.AppProperties[BackupMarkerKey] != BackupMarkerValue)
+                    {
                         throw new InvalidOperationException(
-                            "أنشأت Google المجلد دون إرجاع معرفه.");
+                            "تعذر التحقق من ملكية مجلد النسخ الذي أنشأه Ocore؛ تم إيقاف الرفع لحماية ملفات Google Drive الأخرى.");
+                    }
 
                     return created.Id;
                 }
@@ -663,7 +664,8 @@ namespace Ocore.desktop.Services
             ListBackupsInFolderAsync(
                 string accessToken,
                 string folderId,
-                CancellationToken cancellationToken)
+                CancellationToken cancellationToken,
+                bool requireOcoreOwnership)
         {
             var allFiles = new List<GoogleDriveBackupFile>();
             string pageToken = null;
@@ -722,7 +724,11 @@ namespace Ocore.desktop.Services
                                     !string.Equals(
                                         Path.GetExtension(file.Name),
                                         ".db",
-                                        StringComparison.OrdinalIgnoreCase))
+                                        StringComparison.OrdinalIgnoreCase) ||
+                                    (requireOcoreOwnership &&
+                                        (file.AppProperties == null ||
+                                         !file.AppProperties.ContainsKey(BackupMarkerKey) ||
+                                         file.AppProperties[BackupMarkerKey] != BackupMarkerValue)))
                                 {
                                     continue;
                                 }
