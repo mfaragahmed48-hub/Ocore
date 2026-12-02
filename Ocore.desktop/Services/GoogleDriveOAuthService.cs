@@ -78,6 +78,9 @@ namespace Ocore.desktop.Services
         private readonly GoogleDriveClientCredentialsStore credentialsStore =
             new GoogleDriveClientCredentialsStore();
 
+        private readonly SemaphoreSlim tokenRefreshSemaphore =
+            new SemaphoreSlim(1, 1);
+
         public bool HasClientCredentials
         {
             get { return credentialsStore.Exists; }
@@ -132,6 +135,138 @@ namespace Ocore.desktop.Services
         public GoogleDriveStoredToken GetStoredToken()
         {
             return tokenStore.Load();
+        }
+
+
+        // إرجاع رمز وصول صالح وتجديده تلقائيًا عند اقتراب انتهائه.
+        public async Task<string> GetValidAccessTokenAsync(
+            CancellationToken cancellationToken)
+        {
+            await tokenRefreshSemaphore.WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            try
+            {
+                GoogleDriveStoredToken token = tokenStore.Load();
+
+                if (token == null ||
+                    string.IsNullOrWhiteSpace(token.RefreshToken))
+                {
+                    throw new InvalidOperationException(
+                        "حساب Google Drive غير مربوط. أعد ربط الحساب من إعدادات البرنامج.");
+                }
+
+                if (!string.IsNullOrWhiteSpace(token.AccessToken) &&
+                    token.ExpiresAtUtc > DateTime.UtcNow.AddMinutes(2))
+                {
+                    return token.AccessToken;
+                }
+
+                string clientSecret = credentialsStore.Load();
+
+                if (string.IsNullOrWhiteSpace(clientSecret))
+                {
+                    throw new InvalidOperationException(
+                        "بيانات اعتماد Google غير متاحة على هذا الجهاز. استورد ملف Google JSON ثم أعد ربط الحساب.");
+                }
+
+                var values = new Dictionary<string, string>
+                {
+                    { "client_id", ClientId },
+                    { "client_secret", clientSecret },
+                    { "refresh_token", token.RefreshToken },
+                    { "grant_type", "refresh_token" }
+                };
+
+                using (var content = new FormUrlEncodedContent(values))
+                using (HttpResponseMessage response =
+                    await HttpClient.PostAsync(
+                        TokenEndpoint,
+                        content,
+                        cancellationToken).ConfigureAwait(false))
+                {
+                    string responseText =
+                        await response.Content.ReadAsStringAsync()
+                            .ConfigureAwait(false);
+
+                    GoogleOAuthTokenResponse tokenResponse = null;
+
+                    try
+                    {
+                        using (var stream = new MemoryStream(
+                            Encoding.UTF8.GetBytes(responseText)))
+                        {
+                            var serializer =
+                                new DataContractJsonSerializer(
+                                    typeof(GoogleOAuthTokenResponse));
+
+                            tokenResponse = serializer.ReadObject(stream)
+                                as GoogleOAuthTokenResponse;
+                        }
+                    }
+                    catch (SerializationException)
+                    {
+                        // سيتم عرض حالة HTTP إذا تعذر تحليل رد Google.
+                    }
+
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        string googleError = tokenResponse == null
+                            ? null
+                            : tokenResponse.Error;
+
+                        string googleDescription = tokenResponse == null
+                            ? null
+                            : tokenResponse.ErrorDescription;
+
+                        var message = new StringBuilder(
+                            "تعذر تجديد اتصال Google Drive. رمز الاستجابة: ");
+
+                        message.Append((int)response.StatusCode);
+
+                        if (!string.IsNullOrWhiteSpace(googleError))
+                        {
+                            message.Append(". رمز خطأ Google: ");
+                            message.Append(googleError);
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(googleDescription))
+                        {
+                            message.Append(". تفاصيل Google: ");
+                            message.Append(googleDescription);
+                        }
+
+                        throw new InvalidOperationException(message.ToString());
+                    }
+
+                    if (tokenResponse == null ||
+                        string.IsNullOrWhiteSpace(tokenResponse.AccessToken))
+                    {
+                        throw new InvalidOperationException(
+                            "لم تُرجع Google رمز وصول صالحًا عند تجديد الاتصال.");
+                    }
+
+                    token.AccessToken = tokenResponse.AccessToken;
+
+                    // قد لا ترسل Google refresh_token في رد التجديد؛
+                    // لذلك نحتفظ بالرمز المحفوظ ما لم يصل رمز بديل.
+                    if (!string.IsNullOrWhiteSpace(tokenResponse.RefreshToken))
+                    {
+                        token.RefreshToken = tokenResponse.RefreshToken;
+                    }
+
+                    token.ExpiresAtUtc = DateTime.UtcNow.AddSeconds(
+                        Math.Max(60, tokenResponse.ExpiresIn - 60));
+
+                    tokenStore.Save(token);
+
+                    return token.AccessToken;
+                }
+            }
+            finally
+            {
+                tokenRefreshSemaphore.Release();
+            }
         }
 
         public async Task ConnectAsync(
