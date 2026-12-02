@@ -321,7 +321,7 @@
                                        Foreground="#166534"
                                        Margin="0,0,0,12"/>
                             <CheckBox x:Name="AutoBackupEnabledCheckBox"
-                                      Content="تفعيل النسخ الاحتياطي التلقائي اليومي (محليًا، وGoogle Drive عند إعداده)"
+                                      Content="تفعيل النسخ الاحتياطي التلقائي حسب المدة المحددة (محليًا)"
                                       IsChecked="True"
                                       FontSize="14"
                                       FontWeight="SemiBold"
@@ -373,7 +373,20 @@
                                     <ComboBoxItem Content="يوم" Tag="1440"/>
                                 </ComboBox>
                             </StackPanel>
-                            <TextBlock Text="يتم إنشاء نسخة محلية يوميًا في المجلد الذي تختاره. يحتفظ Ocore بآخر 7 نسخ محلية، وإذا تم إعداد Google Drive فسيحفظ نسخة هناك أيضًا مع الاحتفاظ بآخر 7 نسخ سحابية. إذا كان البرنامج مغلقًا عند موعد النسخ، سينفذ النسخة المستحقة عند تشغيله التالي."
+                            <TextBlock Text="عدد النسخ المحلية التي يحتفظ بها البرنامج:"
+                                       Foreground="#334155"
+                                       FontSize="13"
+                                       Margin="0,14,0,8"/>
+                            <TextBox x:Name="AutoBackupRetentionCountTextBox"
+                                     Width="100"
+                                     Height="40"
+                                     Text="7"
+                                     FontSize="14"
+                                     VerticalContentAlignment="Center"
+                                     Padding="8"
+                                     FlowDirection="LeftToRight"
+                                     HorizontalAlignment="Left"/>
+                            <TextBlock Text="يمكنك تحديد مدة النسخ بالساعات أو الأيام، وتغييرها متى شئت. يحتفظ Ocore محليًا بالعدد الذي تحدده من أحدث النسخ، والافتراضي 7. إذا كان البرنامج مغلقًا عند استحقاق النسخة، سينشئها عند تشغيله التالي. لا يغيّر هذا الخيار إعدادات Google Drive."
                                        Foreground="#475569"
                                        FontSize="12"
                                        TextWrapping="Wrap"
