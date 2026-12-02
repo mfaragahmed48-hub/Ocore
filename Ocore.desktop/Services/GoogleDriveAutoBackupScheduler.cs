@@ -48,7 +48,7 @@ namespace Ocore.desktop.Services
             {
                 Enabled = true,
                 IntervalMinutes = 1440,
-                RetentionCount = 7,
+                RetentionCount = 3,
                 LastSavedToDriveFolderUtc = null,
                 PendingBackupPath = null,
                 LastSyncNote = null
@@ -90,7 +90,7 @@ namespace Ocore.desktop.Services
                     !string.IsNullOrWhiteSpace(values[4]))
                     settings.LastSyncNote = values[4];
 
-                // Older settings files have no sixth line; retain the default of 7.
+                // Older settings files have no sixth line; use the independent Drive default of 3.
                 if (values.Length > 5 &&
                     int.TryParse(values[5], NumberStyles.Integer,
                         CultureInfo.InvariantCulture, out retentionCount) &&
@@ -118,7 +118,7 @@ namespace Ocore.desktop.Services
             if (retentionCount < 1 || retentionCount > 100)
                 throw new ArgumentOutOfRangeException(
                     "retentionCount",
-                    "عدد النسخ المحلية يجب أن يكون من 1 إلى 100.");
+                    "عدد نسخ Google Drive يجب أن يكون من 1 إلى 100.");
 
             GoogleDriveAutoBackupSettings current = LoadSettings();
             WriteSettings(new GoogleDriveAutoBackupSettings
@@ -149,41 +149,6 @@ namespace Ocore.desktop.Services
                     ? null
                     : syncNote.Replace("\r", " ").Replace("\n", " ");
             WriteSettings(current);
-        }
-
-        private static void DeleteOldLocalBackups(
-            string backupFolder,
-            string newestBackupPath,
-            int retentionCount)
-        {
-            if (string.IsNullOrWhiteSpace(backupFolder) ||
-                !Directory.Exists(backupFolder))
-                return;
-
-            var oldBackups = Directory.GetFiles(
-                    backupFolder,
-                    "OCORE_Daily_Auto_*.db",
-                    SearchOption.TopDirectoryOnly)
-                .Select(path => new FileInfo(path))
-                .OrderByDescending(file => file.LastWriteTimeUtc)
-                .ThenByDescending(file => file.Name, StringComparer.OrdinalIgnoreCase)
-                .Skip(retentionCount)
-                .ToList();
-
-            foreach (var oldBackup in oldBackups)
-            {
-                try
-                {
-                    oldBackup.Delete();
-                }
-                catch (Exception exception)
-                {
-                    throw new IOException(
-                        "تم إنشاء النسخة المحلية الجديدة، لكن تعذر حذف النسخة المحلية الأقدم: " +
-                        oldBackup.Name,
-                        exception);
-                }
-            }
         }
 
         private static void WriteSettings(
@@ -230,6 +195,45 @@ namespace Ocore.desktop.Services
             Task.Run(() => RunIfDueAsync());
         }
 
+        private static string GetDriveStagingFolder()
+        {
+            return Path.Combine(
+                DatabaseManager.GetStorageRootPath(),
+                "GoogleDriveBackupStaging");
+        }
+
+        private static bool IsPendingBackupInStagingFolder(
+            string backupPath,
+            string stagingFolder)
+        {
+            if (string.IsNullOrWhiteSpace(backupPath) ||
+                string.IsNullOrWhiteSpace(stagingFolder))
+                return false;
+
+            try
+            {
+                string fullBackupPath = Path.GetFullPath(backupPath);
+                string fullStagingFolder = Path.GetFullPath(stagingFolder)
+                    .TrimEnd(
+                        Path.DirectorySeparatorChar,
+                        Path.AltDirectorySeparatorChar);
+
+                string backupDirectory = Path.GetDirectoryName(fullBackupPath)
+                    .TrimEnd(
+                        Path.DirectorySeparatorChar,
+                        Path.AltDirectorySeparatorChar);
+
+                return string.Equals(
+                    backupDirectory,
+                    fullStagingFolder,
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private async Task RunIfDueAsync()
         {
             if (!await executionLock.WaitAsync(0).ConfigureAwait(false))
@@ -249,26 +253,38 @@ namespace Ocore.desktop.Services
                     TimeSpan.FromMinutes(settings.IntervalMinutes))
                     return;
 
-                string localBackupPath = settings.PendingBackupPath;
+                // لا تنشئ نسخة أو ملفًا مؤقتًا قبل إعداد مجلد Google Drive.
+                if (!GoogleDriveSyncFolderSettingsService.IsConfigured)
+                    return;
 
-                if (string.IsNullOrWhiteSpace(localBackupPath) ||
-                    !File.Exists(localBackupPath))
+                string stagingFolder = GetDriveStagingFolder();
+                Directory.CreateDirectory(stagingFolder);
+
+                string driveBackupPath = settings.PendingBackupPath;
+
+                // تجاهل أي مسار Pending قديم يشير إلى مجلد النسخ المحلي.
+                // لا نحذف الملف القديم؛ فهو ملك لمجدول النسخ المحلي.
+                if (!IsPendingBackupInStagingFolder(
+                    driveBackupPath,
+                    stagingFolder))
                 {
-                    string backupFolder =
-                        BackupLocationSettingsService.GetBackupFolder();
-                    Directory.CreateDirectory(backupFolder);
+                    driveBackupPath = null;
+                    SavePendingBackupPath(null);
+                }
 
+                if (string.IsNullOrWhiteSpace(driveBackupPath) ||
+                    !File.Exists(driveBackupPath))
+                {
                     string fileName =
-                        "OCORE_Daily_Auto_" +
+                        "OCORE_GDrive_Auto_" +
                         DateTime.Now.ToString(
                             "yyyyMMdd_HHmmss_fff",
                             CultureInfo.InvariantCulture) + ".db";
 
-                    localBackupPath = Path.Combine(backupFolder, fileName);
+                    driveBackupPath = Path.Combine(stagingFolder, fileName);
 
-                    var databaseBackupService = new DatabaseBackupService();
                     string exportResult =
-                        databaseBackupService.ExportDatabase(localBackupPath);
+                        new DatabaseBackupService().ExportDatabase(driveBackupPath);
 
                     if (string.IsNullOrWhiteSpace(exportResult) ||
                         !exportResult.StartsWith(
@@ -277,42 +293,30 @@ namespace Ocore.desktop.Services
                     {
                         throw new InvalidOperationException(
                             string.IsNullOrWhiteSpace(exportResult)
-                                ? "تعذر إنشاء النسخة المحلية التلقائية."
+                                ? "تعذر إنشاء نسخة Google Drive المؤقتة."
                                 : exportResult);
                     }
 
-                    SavePendingBackupPath(localBackupPath);
-                }
-
-                // Keep the newest configured number of local automatic backups.
-                // Cleanup runs only after the new backup has been created successfully.
-                DeleteOldLocalBackups(
-                    Path.GetDirectoryName(localBackupPath),
-                    localBackupPath,
-                    settings.RetentionCount);
-
-                // النسخة المحلية اليومية مستقلة عن إعداد Google Drive.
-                // إذا لم يتم إعداد Drive، نكمل دورة النسخ المحلية ولا نكرر نفس الملف.
-                if (!GoogleDriveSyncFolderSettingsService.IsConfigured)
-                {
-                    CompleteBackup(
-                        "تم حفظ النسخة الاحتياطية محليًا بنجاح. لم يتم إعداد Google Drive للمزامنة.");
-
-                    nextAttemptUtc = DateTime.MinValue;
-                    return;
+                    SavePendingBackupPath(driveBackupPath);
                 }
 
                 await new GoogleDriveBackupService().UploadBackupAsync(
-                    localBackupPath,
-                    CancellationToken.None).ConfigureAwait(false);
+                    driveBackupPath,
+                    CancellationToken.None,
+                    settings.RetentionCount).ConfigureAwait(false);
+
+                // احذف ملف staging فقط بعد اكتمال نسخه إلى مجلد Drive المتزامن.
+                if (File.Exists(driveBackupPath))
+                    File.Delete(driveBackupPath);
 
                 CompleteBackup(
-                    "تم حفظ النسخة محليًا ونسخها إلى مجلد Drive المتزامن. تحقق من اكتمال الرفع السحابي من أيقونة Google Drive.");
+                    "تم حفظ النسخة الاحتياطية في مجلد Google Drive المتزامن. تحقق من اكتمال المزامنة السحابية من أيقونة Google Drive.");
 
                 nextAttemptUtc = DateTime.MinValue;
             }
             catch (Exception)
             {
+                // احتفظ بالنسخة المؤقتة ومسارها لإعادة المحاولة دون إنشاء نسخة جديدة.
                 nextAttemptUtc = DateTime.UtcNow.Add(RetryDelay);
             }
             finally
