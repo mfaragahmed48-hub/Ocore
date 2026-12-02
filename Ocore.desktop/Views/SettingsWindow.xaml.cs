@@ -499,7 +499,7 @@ LIMIT 1;";
         private void ConfigureAutoBackupSettings()
         {
             bool isManager = IsCurrentUserManager();
-            GoogleDriveAutoBackupSection.Visibility =
+            LocalAutoBackupSection.Visibility =
                 isManager ? Visibility.Visible : Visibility.Collapsed;
 
             if (!isManager)
