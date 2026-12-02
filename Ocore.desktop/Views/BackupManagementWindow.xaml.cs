@@ -6,8 +6,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Threading;
 using Microsoft.Win32;
 using Ocore.desktop.Data;
+using Ocore.desktop.Services;
 
 namespace Ocore.desktop.Views
 {
@@ -25,6 +27,7 @@ namespace Ocore.desktop.Views
             RestoreBackupButton.IsEnabled = false;
 
             RefreshBackupsButton.Click += RefreshBackupsButton_Click;
+            UploadDriveBackupButton.Click += UploadDriveBackupButton_Click;
             RestoreBackupButton.Click += RestoreBackupButton_Click;
             ExportDataButton.Click += ExportDataButton_Click;
             ImportDataButton.Click += ImportDataButton_Click;
@@ -35,6 +38,119 @@ namespace Ocore.desktop.Views
                 BackupsGrid_PreviewMouseLeftButtonDown;
 
             LoadBackups();
+        }
+
+        private async void UploadDriveBackupButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (restorePrepared)
+                return;
+
+            var oauthService = new GoogleDriveOAuthService();
+
+            if (!oauthService.IsConnected)
+            {
+                MessageBox.Show(
+                    "حساب Google Drive غير متصل. اربط الحساب من إعدادات البرنامج أولاً.",
+                    "O CORE - Google Drive",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            string localBackupPath = null;
+
+            try
+            {
+                UploadDriveBackupButton.IsEnabled = false;
+                BackupStatusText.Text =
+                    "جارٍ إنشاء نسخة محلية وفحص سلامتها قبل الرفع إلى Google Drive...";
+
+                string backupFolder =
+                    BackupLocationSettingsService.GetBackupFolder();
+
+                Directory.CreateDirectory(backupFolder);
+
+                string backupFileName =
+                    "OCORE_Daily_Drive_" +
+                    DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") +
+                    ".db";
+
+                localBackupPath = Path.Combine(
+                    backupFolder,
+                    backupFileName);
+
+                string exportResult =
+                    backupService.ExportDatabase(localBackupPath);
+
+                if (!exportResult.StartsWith(
+                    "تم تصدير قاعدة البيانات كاملة بنجاح.",
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(exportResult);
+                }
+
+                BackupStatusText.Text =
+                    "تم إنشاء النسخة المحلية وفحصها. جارٍ رفعها إلى Google Drive...";
+
+                var driveBackupService = new GoogleDriveBackupService();
+
+                GoogleDriveBackupUploadResult uploadResult =
+                    await driveBackupService.UploadBackupAsync(
+                        localBackupPath,
+                        CancellationToken.None);
+
+                LoadBackups();
+
+                string successMessage =
+                    "تم رفع النسخة الاحتياطية إلى Google Drive بنجاح.\n\n" +
+                    "اسم النسخة: " + uploadResult.UploadedFile.Name + "\n" +
+                    "النسخة المحلية محفوظة في:\n" + localBackupPath;
+
+                if (!uploadResult.RetentionCompleted &&
+                    !string.IsNullOrWhiteSpace(uploadResult.RetentionWarning))
+                {
+                    successMessage +=
+                        "\n\nتنبيه: " + uploadResult.RetentionWarning;
+                }
+                else
+                {
+                    successMessage +=
+                        "\n\nتم تطبيق سياسة الاحتفاظ بآخر 7 نسخ على Google Drive.";
+                }
+
+                BackupStatusText.Text = successMessage;
+
+                MessageBox.Show(
+                    successMessage,
+                    "O CORE - Google Drive",
+                    MessageBoxButton.OK,
+                    uploadResult.RetentionCompleted
+                        ? MessageBoxImage.Information
+                        : MessageBoxImage.Warning);
+            }
+            catch (Exception ex)
+            {
+                string localNote =
+                    !string.IsNullOrWhiteSpace(localBackupPath) &&
+                    File.Exists(localBackupPath)
+                        ? "\n\nالنسخة المحلية ما زالت محفوظة هنا:\n" +
+                          localBackupPath
+                        : string.Empty;
+
+                BackupStatusText.Text =
+                    "تعذر إكمال الرفع إلى Google Drive: " +
+                    ex.Message + localNote;
+
+                Ocore.desktop.ErrorDialog.Show(
+                    "النسخ الاحتياطي إلى Google Drive",
+                    ex);
+            }
+            finally
+            {
+                UploadDriveBackupButton.IsEnabled = !restorePrepared;
+            }
         }
 
         private void LoadBackups()
@@ -402,6 +518,7 @@ namespace Ocore.desktop.Views
 
             RestoreBackupButton.IsEnabled = false;
             RefreshBackupsButton.IsEnabled = false;
+            UploadDriveBackupButton.IsEnabled = false;
             ExportDataButton.IsEnabled = false;
             ImportDataButton.IsEnabled = false;
         }

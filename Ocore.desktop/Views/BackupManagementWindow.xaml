@@ -90,6 +90,18 @@
                                Foreground="#243447"
                                VerticalAlignment="Center"/>
 
+                    <Button x:Name="UploadDriveBackupButton"
+                            Content="رفع نسخة الآن إلى Google Drive"
+                            Width="220"
+                            Height="34"
+                            Margin="0,0,8,0"
+                            DockPanel.Dock="Left"
+                            Background="#16845B"
+                            Foreground="White"
+                            FontWeight="Bold"
+                            BorderThickness="0"
+                            Cursor="Hand"/>
+
                     <Button x:Name="RefreshBackupsButton"
                             Content="⟳  تحديث القائمة"
                             Width="125"
