@@ -12,6 +12,8 @@ namespace Ocore.desktop.Services
         public bool Enabled { get; set; }
         public int IntervalMinutes { get; set; }
         public DateTime? LastSuccessfulBackupUtc { get; set; }
+        public string PendingBackupPath { get; set; }
+        public string LastRetentionWarning { get; set; }
     }
 
     public sealed class GoogleDriveAutoBackupScheduler : IDisposable
@@ -44,7 +46,9 @@ namespace Ocore.desktop.Services
             {
                 Enabled = true,
                 IntervalMinutes = 60,
-                LastSuccessfulBackupUtc = null
+                LastSuccessfulBackupUtc = null,
+                PendingBackupPath = null,
+                LastRetentionWarning = null
             };
 
             try
@@ -73,6 +77,14 @@ namespace Ocore.desktop.Services
                     ticks > 0 && ticks <= DateTime.MaxValue.Ticks)
                     settings.LastSuccessfulBackupUtc =
                         new DateTime(ticks, DateTimeKind.Utc);
+
+                if (values.Length > 3 &&
+                    !string.IsNullOrWhiteSpace(values[3]))
+                    settings.PendingBackupPath = values[3];
+
+                if (values.Length > 4 &&
+                    !string.IsNullOrWhiteSpace(values[4]))
+                    settings.LastRetentionWarning = values[4];
             }
             catch
             {
@@ -100,10 +112,22 @@ namespace Ocore.desktop.Services
             });
         }
 
-        private static void SaveLastSuccessfulBackup(DateTime utcTime)
+        private static void SavePendingBackupPath(string backupPath)
         {
             GoogleDriveAutoBackupSettings current = LoadSettings();
-            current.LastSuccessfulBackupUtc = utcTime;
+            current.PendingBackupPath = backupPath;
+            WriteSettings(current);
+        }
+
+        private static void CompleteBackup(string retentionWarning)
+        {
+            GoogleDriveAutoBackupSettings current = LoadSettings();
+            current.LastSuccessfulBackupUtc = DateTime.UtcNow;
+            current.PendingBackupPath = null;
+            current.LastRetentionWarning =
+                string.IsNullOrWhiteSpace(retentionWarning)
+                    ? null
+                    : retentionWarning.Replace("\r", " ").Replace("\n", " ");
             WriteSettings(current);
         }
 
@@ -120,7 +144,9 @@ namespace Ocore.desktop.Services
                 settings.LastSuccessfulBackupUtc.HasValue
                     ? settings.LastSuccessfulBackupUtc.Value.Ticks.ToString(
                         CultureInfo.InvariantCulture)
-                    : "0"
+                    : "0",
+                settings.PendingBackupPath ?? string.Empty,
+                settings.LastRetentionWarning ?? string.Empty
             };
 
             File.WriteAllLines(temporaryPath, values);
@@ -170,39 +196,57 @@ namespace Ocore.desktop.Services
                     TimeSpan.FromMinutes(settings.IntervalMinutes))
                     return;
 
-                string backupFolder =
-                    BackupLocationSettingsService.GetBackupFolder();
-                Directory.CreateDirectory(backupFolder);
+                string localBackupPath = settings.PendingBackupPath;
 
-                string fileName =
-                    "OCORE_Daily_Auto_" +
-                    DateTime.Now.ToString(
-                        "yyyyMMdd_HHmmss_fff",
-                        CultureInfo.InvariantCulture) + ".db";
-
-                string localBackupPath =
-                    Path.Combine(backupFolder, fileName);
-
-                var databaseBackupService = new DatabaseBackupService();
-                string exportResult =
-                    databaseBackupService.ExportDatabase(localBackupPath);
-
-                if (string.IsNullOrWhiteSpace(exportResult) ||
-                    !exportResult.StartsWith(
-                        "تم تصدير",
-                        StringComparison.Ordinal))
+                // أعد استخدام نفس اللقطة عند إعادة المحاولة؛ لا تنشئ ملفًا
+                // جديدًا إذا كان رفع المحاولة السابقة قد اكتمل دون وصول التأكيد.
+                if (string.IsNullOrWhiteSpace(localBackupPath) ||
+                    !File.Exists(localBackupPath))
                 {
-                    throw new InvalidOperationException(
-                        string.IsNullOrWhiteSpace(exportResult)
-                            ? "تعذر إنشاء النسخة المحلية التلقائية."
-                            : exportResult);
+                    string backupFolder =
+                        BackupLocationSettingsService.GetBackupFolder();
+                    Directory.CreateDirectory(backupFolder);
+
+                    string fileName =
+                        "OCORE_Daily_Auto_" +
+                        DateTime.Now.ToString(
+                            "yyyyMMdd_HHmmss_fff",
+                            CultureInfo.InvariantCulture) + ".db";
+
+                    localBackupPath = Path.Combine(backupFolder, fileName);
+
+                    var databaseBackupService = new DatabaseBackupService();
+                    string exportResult =
+                        databaseBackupService.ExportDatabase(localBackupPath);
+
+                    if (string.IsNullOrWhiteSpace(exportResult) ||
+                        !exportResult.StartsWith(
+                            "تم تصدير",
+                            StringComparison.Ordinal))
+                    {
+                        throw new InvalidOperationException(
+                            string.IsNullOrWhiteSpace(exportResult)
+                                ? "تعذر إنشاء النسخة المحلية التلقائية."
+                                : exportResult);
+                    }
+
+                    SavePendingBackupPath(localBackupPath);
                 }
 
-                await new GoogleDriveBackupService().UploadBackupAsync(
-                    localBackupPath,
-                    CancellationToken.None).ConfigureAwait(false);
+                GoogleDriveBackupUploadResult uploadResult =
+                    await new GoogleDriveBackupService().UploadBackupAsync(
+                        localBackupPath,
+                        CancellationToken.None).ConfigureAwait(false);
 
-                SaveLastSuccessfulBackup(DateTime.UtcNow);
+                string retentionWarning =
+                    uploadResult.RetentionCompleted
+                        ? null
+                        : uploadResult.RetentionWarning ??
+                          "تم رفع النسخة، لكن لم يتم تأكيد اكتمال سياسة الاحتفاظ بآخر 7 نسخ.";
+
+                // نجاح الرفع مستقل عن نجاح تنظيف النسخ القديمة.
+                // نحفظ وقت النجاح ونزيل اللقطة المعلقة حتى لو فشل التنظيف.
+                CompleteBackup(retentionWarning);
                 nextAttemptUtc = DateTime.MinValue;
             }
             catch (Exception)

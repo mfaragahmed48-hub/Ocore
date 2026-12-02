@@ -116,12 +116,48 @@ namespace Ocore.desktop.Services
                         accessToken,
                         cancellationToken).ConfigureAwait(false);
 
-                GoogleDriveBackupFile uploadedFile =
-                    await UploadResumableAsync(
+                // استخدم اسمًا ثابتًا مشتقًا من الملف المحلي حتى يمكن التعرف
+                // على الرفع الذي اكتمل في Google ولم يصل تأكيده إلى البرنامج.
+                string driveFileName =
+                    "OCORE_Drive_" + Path.GetFileName(fullPath);
+
+                List<GoogleDriveBackupFile> existingBackups =
+                    await ListBackupsInFolderAsync(
+                        accessToken,
+                        folderId,
+                        cancellationToken,
+                        true).ConfigureAwait(false);
+
+                List<GoogleDriveBackupFile> sameNameBackups =
+                    existingBackups
+                        .Where(file => string.Equals(
+                            file.Name,
+                            driveFileName,
+                            StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(GetCreatedTimeUtc)
+                        .ToList();
+
+                GoogleDriveBackupFile uploadedFile;
+
+                if (sameNameBackups.Count > 0)
+                {
+                    uploadedFile = sameNameBackups[0];
+
+                    if (uploadedFile.Size != localFile.Length)
+                    {
+                        throw new InvalidOperationException(
+                            "توجد نسخة على Google Drive بالاسم نفسه لكن حجمها مختلف. أوقف Ocore الرفع لتجنب استبدال أو تكرار ملف غير مطابق.");
+                    }
+                }
+                else
+                {
+                    uploadedFile = await UploadResumableAsync(
                         accessToken,
                         folderId,
                         fullPath,
+                        driveFileName,
                         cancellationToken).ConfigureAwait(false);
+                }
 
                 if (uploadedFile == null ||
                     string.IsNullOrWhiteSpace(uploadedFile.Id))
@@ -173,6 +209,11 @@ namespace Ocore.desktop.Services
                     }
 
                     result.RetentionCompleted = true;
+                }
+                catch (OperationCanceledException)
+                {
+                    // لا نخفي الإلغاء؛ النسخة الجديدة تظل موجودة ولا نحذفها.
+                    throw;
                 }
                 catch (Exception ex)
                 {
@@ -536,14 +577,14 @@ namespace Ocore.desktop.Services
             string accessToken,
             string folderId,
             string localPath,
+            string driveFileName,
             CancellationToken cancellationToken)
         {
             FileInfo fileInfo = new FileInfo(localPath);
 
             var metadata = new GoogleDriveFileMetadata
             {
-                Name = "OCORE_Drive_" +
-                    DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".db",
+                Name = driveFileName,
                 MimeType = "application/x-sqlite3",
                 Parents = new List<string> { folderId },
                 AppProperties = new Dictionary<string, string>

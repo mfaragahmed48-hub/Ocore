@@ -355,6 +355,11 @@
                                        FontSize="12"
                                        TextWrapping="Wrap"
                                        Margin="0,12,0,0"/>
+                            <TextBlock x:Name="AutoBackupStatusText"
+                                       Foreground="#475569"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       Margin="0,10,0,0"/>
                         </StackPanel>
                     </Border>
 
