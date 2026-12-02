@@ -346,15 +346,80 @@ namespace Ocore.desktop.Services
                 await oauthService.GetValidAccessTokenAsync(
                     cancellationToken).ConfigureAwait(false);
 
-            string folderId =
-                await EnsureBackupFolderAsync(
-                    accessToken,
-                    cancellationToken).ConfigureAwait(false);
+            string query =
+                "name = '" + BackupFolderName +
+                "' and mimeType = 'application/vnd.google-apps.folder'" +
+                " and trashed = false";
 
-            return await ListBackupsInFolderAsync(
-                accessToken,
-                folderId,
-                cancellationToken).ConfigureAwait(false);
+            string url = DriveApiBase +
+                "/files?q=" + Uri.EscapeDataString(query) +
+                "&pageSize=100&fields=files(id,name,mimeType)";
+
+            var folderIds = new List<string>();
+
+            using (var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                url))
+            {
+                request.Headers.Authorization =
+                    new AuthenticationHeaderValue("Bearer", accessToken);
+
+                using (HttpResponseMessage response =
+                    await HttpClient.SendAsync(
+                        request,
+                        HttpCompletionOption.ResponseHeadersRead,
+                        cancellationToken).ConfigureAwait(false))
+                {
+                    string responseText =
+                        await response.Content.ReadAsStringAsync()
+                            .ConfigureAwait(false);
+
+                    EnsureSuccess(response, responseText, "البحث عن مجلدات النسخ");
+
+                    GoogleDriveFileListResponse folders =
+                        Deserialize<GoogleDriveFileListResponse>(responseText);
+
+                    if (folders != null && folders.Files != null)
+                    {
+                        foreach (GoogleDriveFileMetadata folder in folders.Files)
+                        {
+                            if (folder != null &&
+                                !string.IsNullOrWhiteSpace(folder.Id) &&
+                                !folderIds.Contains(folder.Id))
+                            {
+                                folderIds.Add(folder.Id);
+                            }
+                        }
+                    }
+                }
+            }
+
+            var allBackups = new Dictionary<string, GoogleDriveBackupFile>();
+
+            foreach (string folderId in folderIds)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                List<GoogleDriveBackupFile> folderBackups =
+                    await ListBackupsInFolderAsync(
+                        accessToken,
+                        folderId,
+                        cancellationToken).ConfigureAwait(false);
+
+                foreach (GoogleDriveBackupFile backup in folderBackups)
+                {
+                    if (backup != null &&
+                        !string.IsNullOrWhiteSpace(backup.Id) &&
+                        !allBackups.ContainsKey(backup.Id))
+                    {
+                        allBackups.Add(backup.Id, backup);
+                    }
+                }
+            }
+
+            return allBackups.Values
+                .OrderByDescending(GetCreatedTimeUtc)
+                .ToList();
         }
 
         private async Task<string> EnsureBackupFolderAsync(
