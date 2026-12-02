@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Configuration;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -61,6 +62,20 @@ namespace Ocore.desktop.Services
         private const string DriveScope =
             "https://www.googleapis.com/auth/drive.file";
 
+        private static string GetClientSecret()
+        {
+            string clientSecret =
+                ConfigurationManager.AppSettings["GoogleOAuthClientSecret"];
+
+            if (string.IsNullOrWhiteSpace(clientSecret))
+            {
+                throw new InvalidOperationException(
+                    "إعداد Google Drive غير مكتمل. ملف GoogleOAuth.local.config غير موجود أو لا يحتوي على Client Secret.");
+            }
+
+            return clientSecret.Trim();
+        }
+
         private const string AuthorizationEndpoint =
             "https://accounts.google.com/o/oauth2/v2/auth";
 
@@ -116,6 +131,7 @@ namespace Ocore.desktop.Services
                 var values = new Dictionary<string, string>
                 {
                     { "client_id", ClientId },
+                    { "client_secret", GetClientSecret() },
                     { "refresh_token", token.RefreshToken },
                     { "grant_type", "refresh_token" }
                 };
@@ -608,6 +624,7 @@ namespace Ocore.desktop.Services
             var values = new Dictionary<string, string>
             {
                 { "client_id", ClientId },
+                { "client_secret", GetClientSecret() },
                 { "code", authorizationCode },
                 { "code_verifier", verifier },
                 { "grant_type", "authorization_code" },
