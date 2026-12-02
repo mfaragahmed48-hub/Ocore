@@ -509,6 +509,9 @@ LIMIT 1;";
                 GoogleDriveAutoBackupScheduler.LoadSettings();
 
             AutoBackupEnabledCheckBox.IsChecked = settings.Enabled;
+            AutoBackupRetentionCountTextBox.Text =
+                settings.RetentionCount.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture);
             BackupFolderPathTextBox.Text =
                 BackupLocationSettingsService.GetBackupFolder();
 
@@ -581,12 +584,32 @@ LIMIT 1;";
                     "مدة النسخ يجب أن تكون من دقيقة واحدة إلى 7 أيام.");
             }
 
+            if (intervalMinutes < 1 || intervalMinutes > 525600)
+            {
+                throw new InvalidOperationException(
+                    "مدة النسخ يجب أن تكون من دقيقة واحدة إلى 365 يومًا.");
+            }
+
+            int retentionCount;
+            if (!int.TryParse(
+                AutoBackupRetentionCountTextBox.Text,
+                System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out retentionCount) ||
+                retentionCount < 1 ||
+                retentionCount > 100)
+            {
+                throw new InvalidOperationException(
+                    "عدد النسخ المحتفظ بها يجب أن يكون من 1 إلى 100.");
+            }
+
             BackupLocationSettingsService.SaveBackupFolder(
                 BackupFolderPathTextBox.Text);
 
             GoogleDriveAutoBackupScheduler.SaveSettings(
                 AutoBackupEnabledCheckBox.IsChecked == true,
-                intervalMinutes);
+                intervalMinutes,
+                retentionCount);
         }
 
         private void SaveSettingsButton_Click(
