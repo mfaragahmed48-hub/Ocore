@@ -364,13 +364,11 @@ namespace Ocore.desktop.Services
             string query =
                 "name = '" + BackupFolderName +
                 "' and mimeType = 'application/vnd.google-apps.folder'" +
-                " and trashed = false" +
-                " and appProperties has { key='" + BackupMarkerKey +
-                "' and value='" + BackupMarkerValue + "' }";
+                " and trashed = false";
 
             string url = DriveApiBase +
                 "/files?q=" + Uri.EscapeDataString(query) +
-                "&pageSize=100&fields=files(id,name,mimeType)";
+                "&pageSize=100&fields=files(id,name,mimeType,appProperties)";
 
             using (var request = new HttpRequestMessage(
                 HttpMethod.Get,
@@ -398,7 +396,11 @@ namespace Ocore.desktop.Services
                         list == null || list.Files == null
                             ? null
                             : list.Files.FirstOrDefault(
-                                file => !string.IsNullOrWhiteSpace(file.Id));
+                                file =>
+                                    !string.IsNullOrWhiteSpace(file.Id) &&
+                                    file.AppProperties != null &&
+                                    file.AppProperties.ContainsKey(BackupMarkerKey) &&
+                                    file.AppProperties[BackupMarkerKey] == BackupMarkerValue);
 
                     if (existing != null)
                         return existing.Id;
@@ -594,9 +596,7 @@ namespace Ocore.desktop.Services
             {
                 string query =
                     "'" + folderId + "' in parents" +
-                    " and trashed = false" +
-                    " and appProperties has { key='" + BackupMarkerKey +
-                    "' and value='" + BackupMarkerValue + "' }";
+                    " and trashed = false";
 
                 string url = DriveApiBase +
                     "/files?q=" + Uri.EscapeDataString(query) +
