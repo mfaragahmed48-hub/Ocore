@@ -189,6 +189,156 @@ namespace Ocore.desktop.Services
             }
         }
 
+        public async Task<string> DownloadBackupAsync(
+            string fileId,
+            string destinationPath,
+            CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(fileId))
+                throw new ArgumentException("يرجى تحديد النسخة الموجودة على Google Drive.");
+
+            if (string.IsNullOrWhiteSpace(destinationPath))
+                throw new ArgumentException("يرجى تحديد مكان حفظ النسخة.");
+
+            string fullPath = Path.GetFullPath(destinationPath);
+            string temporaryPath = fullPath + ".download";
+
+            string accessToken =
+                await oauthService.GetValidAccessTokenAsync(
+                    cancellationToken).ConfigureAwait(false);
+
+            string metadataUrl = DriveApiBase +
+                "/files/" + Uri.EscapeDataString(fileId) +
+                "?fields=id,name,mimeType,size,appProperties";
+
+            GoogleDriveFileMetadata metadata;
+
+            using (var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                metadataUrl))
+            {
+                request.Headers.Authorization =
+                    new AuthenticationHeaderValue("Bearer", accessToken);
+
+                using (HttpResponseMessage response =
+                    await HttpClient.SendAsync(
+                        request,
+                        HttpCompletionOption.ResponseHeadersRead,
+                        cancellationToken).ConfigureAwait(false))
+                {
+                    string responseText =
+                        await response.Content.ReadAsStringAsync()
+                            .ConfigureAwait(false);
+
+                    EnsureSuccess(response, responseText, "التحقق من النسخة على Google Drive");
+                    metadata = Deserialize<GoogleDriveFileMetadata>(responseText);
+                }
+            }
+
+            if (metadata == null ||
+                !string.Equals(metadata.Id, fileId, StringComparison.Ordinal) ||
+                metadata.AppProperties == null ||
+                !metadata.AppProperties.ContainsKey(BackupMarkerKey) ||
+                metadata.AppProperties[BackupMarkerKey] != BackupMarkerValue ||
+                !string.Equals(
+                    Path.GetExtension(metadata.Name ?? string.Empty),
+                    ".db",
+                    StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(
+                    metadata.MimeType,
+                    "application/x-sqlite3",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    "الملف المحدد ليس نسخة Ocore احتياطية معتمدة.");
+            }
+
+            string downloadUrl = DriveApiBase +
+                "/files/" + Uri.EscapeDataString(fileId) +
+                "?alt=media";
+
+            try
+            {
+                string directory = Path.GetDirectoryName(fullPath);
+                if (!string.IsNullOrWhiteSpace(directory))
+                    Directory.CreateDirectory(directory);
+
+                if (File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
+
+                using (var request = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    downloadUrl))
+                {
+                    request.Headers.Authorization =
+                        new AuthenticationHeaderValue("Bearer", accessToken);
+
+                    using (HttpResponseMessage response =
+                        await HttpClient.SendAsync(
+                            request,
+                            HttpCompletionOption.ResponseHeadersRead,
+                            cancellationToken).ConfigureAwait(false))
+                    {
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            string responseText =
+                                await response.Content.ReadAsStringAsync()
+                                    .ConfigureAwait(false);
+
+                            EnsureSuccess(response, responseText, "تنزيل النسخة من Google Drive");
+                        }
+
+                        using (Stream input = await response.Content.ReadAsStreamAsync()
+                            .ConfigureAwait(false))
+                        using (var output = new FileStream(
+                            temporaryPath,
+                            FileMode.CreateNew,
+                            FileAccess.Write,
+                            FileShare.None,
+                            1024 * 1024,
+                            true))
+                        {
+                            await input.CopyToAsync(
+                                output,
+                                1024 * 1024,
+                                cancellationToken).ConfigureAwait(false);
+
+                            await output.FlushAsync(cancellationToken)
+                                .ConfigureAwait(false);
+                        }
+                    }
+                }
+
+                var downloadedInfo = new FileInfo(temporaryPath);
+                if (!downloadedInfo.Exists ||
+                    downloadedInfo.Length <= 0 ||
+                    (metadata.Size > 0 && downloadedInfo.Length != metadata.Size))
+                {
+                    throw new InvalidOperationException(
+                        "حجم الملف الذي تم تنزيله لا يطابق حجم النسخة المسجلة على Google Drive.");
+                }
+
+                if (File.Exists(fullPath))
+                    File.Delete(fullPath);
+
+                File.Move(temporaryPath, fullPath);
+                return fullPath;
+            }
+            catch
+            {
+                try
+                {
+                    if (File.Exists(temporaryPath))
+                        File.Delete(temporaryPath);
+                }
+                catch
+                {
+                }
+
+                throw;
+            }
+        }
+
         public async Task<List<GoogleDriveBackupFile>> ListBackupsAsync(
             CancellationToken cancellationToken)
         {
