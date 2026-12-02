@@ -451,7 +451,7 @@ namespace Ocore.desktop.Services
                         accessToken,
                         folderId,
                         cancellationToken,
-                        true).ConfigureAwait(false);
+                        false).ConfigureAwait(false);
 
                 foreach (GoogleDriveBackupFile backup in folderBackups)
                 {

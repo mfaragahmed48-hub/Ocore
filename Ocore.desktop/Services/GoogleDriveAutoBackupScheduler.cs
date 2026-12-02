@@ -108,7 +108,9 @@ namespace Ocore.desktop.Services
             {
                 Enabled = enabled,
                 IntervalMinutes = intervalMinutes,
-                LastSuccessfulBackupUtc = current.LastSuccessfulBackupUtc
+                LastSuccessfulBackupUtc = current.LastSuccessfulBackupUtc,
+                PendingBackupPath = current.PendingBackupPath,
+                LastRetentionWarning = current.LastRetentionWarning
             });
         }
 
