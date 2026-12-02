@@ -25,6 +25,7 @@ namespace Ocore.desktop
         private static bool ownsMutex;
 
         private MainWindow mainWindow;
+        private LocalAutoBackupScheduler localAutoBackupScheduler;
         private GoogleDriveAutoBackupScheduler autoGoogleDriveBackupScheduler;
         private bool callbackProcessing;
 
@@ -95,6 +96,10 @@ namespace Ocore.desktop
 
                 MainWindow = mainWindow;
                 mainWindow.Show();
+
+                // تشغيل النسخ المحلية ونسخ Google Drive كجدولين مستقلين.
+                localAutoBackupScheduler = new LocalAutoBackupScheduler();
+                localAutoBackupScheduler.Start();
 
                 autoGoogleDriveBackupScheduler =
                     new GoogleDriveAutoBackupScheduler();
@@ -479,6 +484,12 @@ namespace Ocore.desktop
             }
 
             ownsMutex = false;
+
+            if (localAutoBackupScheduler != null)
+            {
+                localAutoBackupScheduler.Dispose();
+                localAutoBackupScheduler = null;
+            }
 
             if (autoGoogleDriveBackupScheduler != null)
             {
