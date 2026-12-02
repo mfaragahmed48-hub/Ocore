@@ -661,6 +661,7 @@ LIMIT 1;";
                     settings);
 
                 SaveAutoBackupSettings();
+                SaveGoogleDriveAutoBackupSettings();
 
                 MessageBox.Show(
                     "تم حفظ إعدادات الصيدلية والشعار بنجاح.",
