@@ -27,14 +27,19 @@ namespace Ocore.desktop.Services
     public sealed class GoogleDriveBackupService
     {
         private const string BackupPrefix = "OCORE_Drive_";
-        private const int MaximumBackupCount = 3;
         private readonly SemaphoreSlim operationSemaphore =
             new SemaphoreSlim(1, 1);
 
         public async Task<GoogleDriveBackupUploadResult> UploadBackupAsync(
             string localBackupPath,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            int retentionCount = 3)
         {
+            if (retentionCount < 1 || retentionCount > 100)
+                throw new ArgumentOutOfRangeException(
+                    "retentionCount",
+                    "عدد نسخ Google Drive يجب أن يكون من 1 إلى 100.");
+
             if (string.IsNullOrWhiteSpace(localBackupPath))
                 throw new ArgumentException("يرجى تحديد ملف النسخة الاحتياطية.");
 
@@ -136,9 +141,9 @@ namespace Ocore.desktop.Services
                 File.Move(temporaryPath, destinationPath);
                 temporaryPath = null;
 
-                // Keep the newly created backup and the two newest previous backups.
+                // Keep only the configured number of cloud-sync backups.
                 // Cleanup runs only after the new backup has been fully copied and validated.
-                DeleteOldBackups(syncFolder, destinationPath);
+                DeleteOldBackups(syncFolder, destinationPath, retentionCount);
 
                 return CreateUploadResult(destinationPath, syncFolder);
             }
@@ -309,7 +314,8 @@ namespace Ocore.desktop.Services
 
         private static void DeleteOldBackups(
             string syncFolder,
-            string newestBackupPath)
+            string newestBackupPath,
+            int retentionCount)
         {
             var olderBackups = Directory.GetFiles(
                     syncFolder,
@@ -322,7 +328,7 @@ namespace Ocore.desktop.Services
                 .Select(path => new FileInfo(path))
                 .OrderByDescending(file => file.LastWriteTimeUtc)
                 .ThenByDescending(file => file.Name, StringComparer.OrdinalIgnoreCase)
-                .Skip(MaximumBackupCount - 1)
+                .Skip(retentionCount - 1)
                 .ToList();
 
             foreach (var oldBackup in olderBackups)
