@@ -689,6 +689,37 @@ namespace Ocore.desktop.Services
         {
             get
             {
+                // اربط ملف التوكن بقاعدة البيانات الحالية، وليس بمجلد التثبيت
+                // المشترك، حتى يظل لكل صيدلية اتصال Google مستقل.
+                string databasePath = Path.GetFullPath(
+                    DatabaseLocationSettingsService.GetDatabasePath());
+
+                byte[] pathBytes = Encoding.UTF8.GetBytes(
+                    databasePath.ToUpperInvariant());
+
+                string databaseKey;
+
+                using (SHA256 sha256 = SHA256.Create())
+                {
+                    byte[] hash = sha256.ComputeHash(pathBytes);
+                    databaseKey = BitConverter.ToString(hash)
+                        .Replace("-", string.Empty);
+                }
+
+                return Path.Combine(
+                    DatabaseManager.GetStorageRootPath(),
+                    "Settings",
+                    "GoogleDrive",
+                    databaseKey,
+                    "GoogleDriveToken.bin");
+            }
+        }
+
+        // المسار القديم يُستخدم لترحيل الاتصال الحالي مرة واحدة دون فقدانه.
+        private string LegacyTokenFilePath
+        {
+            get
+            {
                 return Path.Combine(
                     DatabaseManager.GetStorageRootPath(),
                     "Settings",
@@ -696,13 +727,39 @@ namespace Ocore.desktop.Services
             }
         }
 
+        private void MigrateLegacyTokenIfNeeded()
+        {
+            string destinationPath = TokenFilePath;
+
+            if (File.Exists(destinationPath) ||
+                !File.Exists(LegacyTokenFilePath))
+            {
+                return;
+            }
+
+            string folder = Path.GetDirectoryName(destinationPath);
+            Directory.CreateDirectory(folder);
+
+            // النقل داخل نفس مجلد التخزين المحلي، ولا يفك تشفير بيانات DPAPI.
+            if (!File.Exists(destinationPath))
+            {
+                File.Move(LegacyTokenFilePath, destinationPath);
+            }
+        }
+
         public bool Exists
         {
-            get { return File.Exists(TokenFilePath); }
+            get
+            {
+                MigrateLegacyTokenIfNeeded();
+                return File.Exists(TokenFilePath);
+            }
         }
 
         public GoogleDriveStoredToken Load()
         {
+            MigrateLegacyTokenIfNeeded();
+
             if (!File.Exists(TokenFilePath))
                 return null;
 
@@ -726,6 +783,8 @@ namespace Ocore.desktop.Services
 
         public void Save(GoogleDriveStoredToken token)
         {
+            MigrateLegacyTokenIfNeeded();
+
             if (token == null ||
                 string.IsNullOrWhiteSpace(token.AccessToken) ||
                 string.IsNullOrWhiteSpace(token.RefreshToken))
@@ -786,6 +845,8 @@ namespace Ocore.desktop.Services
 
         public void Delete()
         {
+            MigrateLegacyTokenIfNeeded();
+
             if (File.Exists(TokenFilePath))
                 File.Delete(TokenFilePath);
         }
