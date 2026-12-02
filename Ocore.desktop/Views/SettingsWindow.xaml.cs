@@ -505,8 +505,8 @@ LIMIT 1;";
             if (!isManager)
                 return;
 
-            GoogleDriveAutoBackupSettings settings =
-                GoogleDriveAutoBackupScheduler.LoadSettings();
+            LocalAutoBackupSettings settings =
+                LocalAutoBackupScheduler.LoadSettings();
 
             AutoBackupEnabledCheckBox.IsChecked = settings.Enabled;
             AutoBackupRetentionCountTextBox.Text =
@@ -516,17 +516,17 @@ LIMIT 1;";
                 BackupLocationSettingsService.GetBackupFolder();
 
             string lastBackupText =
-                settings.LastSavedToDriveFolderUtc.HasValue
-                    ? "آخر نسخة احتياطية تلقائية: " +
-                      settings.LastSavedToDriveFolderUtc.Value.ToLocalTime()
+                settings.LastBackupUtc.HasValue
+                    ? "آخر نسخة احتياطية محلية: " +
+                      settings.LastBackupUtc.Value.ToLocalTime()
                           .ToString("yyyy/MM/dd hh:mm tt",
                               System.Globalization.CultureInfo.CurrentCulture)
-                    : "لم يتم تسجيل نسخة احتياطية تلقائية حتى الآن.";
+                    : "لم يتم إنشاء نسخة احتياطية محلية تلقائية حتى الآن.";
 
             AutoBackupStatusText.Text = lastBackupText;
 
-            if (!string.IsNullOrWhiteSpace(settings.LastSyncNote))
-                AutoBackupStatusText.Text += "\n" + settings.LastSyncNote;
+            if (!string.IsNullOrWhiteSpace(settings.LastBackupNote))
+                AutoBackupStatusText.Text += "\n" + settings.LastBackupNote;
 
             AutoBackupStatusText.Foreground =
                 System.Windows.Media.Brushes.DarkSlateGray;
@@ -566,7 +566,7 @@ LIMIT 1;";
                 out value) || value <= 0)
             {
                 throw new InvalidOperationException(
-                    "أدخل مدة صحيحة للنسخ الاحتياطي التلقائي.");
+                    "أدخل مدة صحيحة للنسخ المحلي التلقائي.");
             }
 
             var selectedUnit =
@@ -578,16 +578,10 @@ LIMIT 1;";
 
             int intervalMinutes = checked(value * multiplier);
 
-            if (intervalMinutes < 1 || intervalMinutes > 10080)
-            {
-                throw new InvalidOperationException(
-                    "مدة النسخ يجب أن تكون من دقيقة واحدة إلى 7 أيام.");
-            }
-
             if (intervalMinutes < 1 || intervalMinutes > 525600)
             {
                 throw new InvalidOperationException(
-                    "مدة النسخ يجب أن تكون من دقيقة واحدة إلى 365 يومًا.");
+                    "مدة النسخ المحلي يجب أن تكون من دقيقة واحدة إلى 365 يومًا.");
             }
 
             int retentionCount;
@@ -600,13 +594,13 @@ LIMIT 1;";
                 retentionCount > 100)
             {
                 throw new InvalidOperationException(
-                    "عدد النسخ المحتفظ بها يجب أن يكون من 1 إلى 100.");
+                    "عدد النسخ المحلية المحتفظ بها يجب أن يكون من 1 إلى 100.");
             }
 
             BackupLocationSettingsService.SaveBackupFolder(
                 BackupFolderPathTextBox.Text);
 
-            GoogleDriveAutoBackupScheduler.SaveSettings(
+            LocalAutoBackupScheduler.SaveSettings(
                 AutoBackupEnabledCheckBox.IsChecked == true,
                 intervalMinutes,
                 retentionCount);
