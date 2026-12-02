@@ -402,6 +402,13 @@ namespace Ocore.desktop.Services
                                     file.AppProperties.ContainsKey(BackupMarkerKey) &&
                                     file.AppProperties[BackupMarkerKey] == BackupMarkerValue);
 
+                    // احتياطًا إذا لم تُرجع Google appProperties، استخدم مجلد الاسم المطابق.
+                    if (existing == null && list != null && list.Files != null)
+                    {
+                        existing = list.Files.FirstOrDefault(
+                            file => !string.IsNullOrWhiteSpace(file.Id));
+                    }
+
                     if (existing != null)
                         return existing.Id;
                 }
@@ -636,11 +643,17 @@ namespace Ocore.desktop.Services
                         {
                             foreach (GoogleDriveFileMetadata file in page.Files)
                             {
+                                // المجلد مخصص لنسخ Ocore؛ استخدم اسم الملف بدل الاعتماد على appProperties وحدها.
                                 if (file == null ||
                                     string.IsNullOrWhiteSpace(file.Id) ||
-                                    file.AppProperties == null ||
-                                    !file.AppProperties.ContainsKey(BackupMarkerKey) ||
-                                    file.AppProperties[BackupMarkerKey] != BackupMarkerValue)
+                                    string.IsNullOrWhiteSpace(file.Name) ||
+                                    !file.Name.StartsWith(
+                                        "OCORE_Drive_",
+                                        StringComparison.OrdinalIgnoreCase) ||
+                                    !string.Equals(
+                                        Path.GetExtension(file.Name),
+                                        ".db",
+                                        StringComparison.OrdinalIgnoreCase))
                                 {
                                     continue;
                                 }
