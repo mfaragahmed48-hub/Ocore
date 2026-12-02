@@ -189,9 +189,6 @@ namespace Ocore.desktop.Services
                     DateTime.UtcNow < nextAttemptUtc)
                     return;
 
-                if (!new GoogleDriveOAuthService().IsConnected)
-                    return;
-
                 DateTime now = DateTime.UtcNow;
                 if (settings.LastSuccessfulBackupUtc.HasValue &&
                     now - settings.LastSuccessfulBackupUtc.Value <
@@ -234,6 +231,11 @@ namespace Ocore.desktop.Services
 
                     SavePendingBackupPath(localBackupPath);
                 }
+
+                // أنشئ واحفظ اللقطة المحلية في موعدها حتى عند غياب الاتصال.
+                // اتركها معلقة ثم ارفع نفس الملف عند عودة Google Drive.
+                if (!new GoogleDriveOAuthService().IsConnected)
+                    return;
 
                 GoogleDriveBackupUploadResult uploadResult =
                     await new GoogleDriveBackupService().UploadBackupAsync(
