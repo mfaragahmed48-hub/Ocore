@@ -873,8 +873,14 @@ namespace Ocore.desktop.Services
         {
             using (var stream = new MemoryStream())
             {
-                var settings = new DataContractJsonSerializerSettings\n                {\n UseSimpleDictionaryFormat = true\n                }
-                ;\n\n var serializer = new DataContractJsonSerializer(\n                    typeof(T),\n                    settings);
+                var settings = new DataContractJsonSerializerSettings
+                {
+                    UseSimpleDictionaryFormat = true
+                };
+
+                var serializer = new DataContractJsonSerializer(
+                    typeof(T),
+                    settings);
                 serializer.WriteObject(stream, value);
                 return Encoding.UTF8.GetString(stream.ToArray());
             }
@@ -889,8 +895,14 @@ namespace Ocore.desktop.Services
             using (var stream = new MemoryStream(
                 Encoding.UTF8.GetBytes(json)))
             {
-                var settings = new DataContractJsonSerializerSettings\n                {\n UseSimpleDictionaryFormat = true\n                }
-                ;\n\n var serializer = new DataContractJsonSerializer(\n                    typeof(T),\n                    settings);
+                var settings = new DataContractJsonSerializerSettings
+                {
+                    UseSimpleDictionaryFormat = true
+                };
+
+                var serializer = new DataContractJsonSerializer(
+                    typeof(T),
+                    settings);
                 return serializer.ReadObject(stream) as T;
             }
         }
