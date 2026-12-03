@@ -2157,7 +2157,7 @@ WHERE Id=@batchId AND ProductId=@productId
         {
             using (var command = new SQLiteCommand(
                 @"SELECT
-            Id, Name, UnitName, SmallUnitName,
+            Id, CategoryId, Name, UnitName, SmallUnitName,
             UnitsPerPackage, SalePrice, IsArchived,
             MaxDiscountPercentage
           FROM Products
@@ -2174,6 +2174,9 @@ WHERE Id=@batchId AND ProductId=@productId
                     return new ProductSaleInfo
                     {
                         Id = Convert.ToInt32(reader["Id"]),
+                        CategoryId = reader["CategoryId"] == DBNull.Value
+                            ? (int?)null
+                            : Convert.ToInt32(reader["CategoryId"]),
                         Name = reader["Name"].ToString(),
                         UnitName = reader["UnitName"].ToString(),
                         SmallUnitName = reader["SmallUnitName"].ToString(),
@@ -2243,6 +2246,7 @@ WHERE Id=@batchId AND ProductId=@productId
 
 
             public int Id { get; set; }
+            public int? CategoryId { get; set; }
             public string Name { get; set; }
             public string UnitName { get; set; }
             public string SmallUnitName { get; set; }
