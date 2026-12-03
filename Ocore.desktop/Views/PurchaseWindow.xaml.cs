@@ -112,6 +112,7 @@ namespace Ocore.desktop.Views
             if (bulkEntryMode)
             {
                 BulkPasteButton.Visibility = Visibility.Visible;
+                BulkInsertRowButton.Visibility = Visibility.Visible;
                 BulkImportExcelButton.Visibility = Visibility.Visible;
                 BulkExportExcelButton.Visibility = Visibility.Visible;
                 BulkCopyHintTextBlock.Visibility = Visibility.Visible;
