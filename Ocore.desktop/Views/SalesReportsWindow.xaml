@@ -492,7 +492,7 @@
                                     Content="بحث عن الصنف"
                                     Style="{StaticResource PrimaryButton}"
                                     Margin="0,0,8,8"
-/>
+                                    Click="SearchProductSalesButton_Click"/>
                             <ComboBox x:Name="ProductSalesComboBox"
                                       Width="320"
                                       Height="34"
@@ -503,7 +503,7 @@
                                     Content="عرض تقرير الصنف"
                                     Style="{StaticResource PrimaryButton}"
                                     Margin="0,0,8,8"
-/>
+                                    Click="LoadProductSalesButton_Click"/>
                         </WrapPanel>
                         <Border Background="#F8FAFC"
                                 BorderBrush="#E2E8F0"
