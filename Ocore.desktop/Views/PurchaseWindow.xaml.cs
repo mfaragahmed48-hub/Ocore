@@ -1153,57 +1153,70 @@ namespace Ocore.desktop.Views
 
             string normalized = clipboardText.Replace("\r\n", "\n").Replace('\r', '\n');
             string[] lines = normalized.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            bool hasMultipleColumns = lines.Any(line => line.Contains("\t"));
+            string[][] rows = lines.Select(line => line.Split('\t')).ToArray();
 
+            // إذا كان أول صف يحتوي على عناوين الأعمدة، نربط كل قيمة باسم عمودها
+            // حتى لو كان ترتيب أعمدة Excel مختلفًا عن ترتيب جدول الفاتورة.
+            string[] firstRowHeaders = rows[0]
+                .Select(cell => (cell ?? "").Trim())
+                .ToArray();
+
+            bool hasHeaders = firstRowHeaders.Any(IsBulkPasteHeader);
+            if (hasHeaders)
+            {
+                string[][] dataRows = rows.Skip(1).ToArray();
+                if (dataRows.Length == 0)
+                    return;
+
+                PasteBulkCells(dataRows, firstRowHeaders);
+                return;
+            }
+
+            bool hasMultipleColumns = rows.Any(row => row.Length > 1);
             if (!hasMultipleColumns)
             {
-                // عند لصق قائمة أسماء من عمود واحد، ابدأ تلقائيًا من أول صف
-                // في عمود اسم الصنف بدل اشتراط تحديد الخلية يدويًا.
-                DataGridColumn nameColumn = InvoiceItemsGrid.Columns
-                    .FirstOrDefault(column =>
+                // عند لصق عمود واحد، نحترم الخلية المحددة حاليًا.
+                // إذا لم توجد خلية محددة نستخدم اسم الصنف كاختيار افتراضي.
+                DataGridColumn selectedColumn = InvoiceItemsGrid.CurrentCell.Column;
+
+                if (selectedColumn == null)
+                {
+                    selectedColumn = InvoiceItemsGrid.Columns.FirstOrDefault(column =>
                         NormalizeBulkHeader(Convert.ToString(column.Header)) ==
                         NormalizeBulkHeader("اسم الصنف"));
+                }
 
-                if (nameColumn == null)
+                if (selectedColumn == null)
                 {
-                    MessageBox.Show("تعذر العثور على عمود اسم الصنف في جدول الفاتورة.");
+                    MessageBox.Show("حدد الخلية التي تريد بدء اللصق منها.");
                     return;
                 }
 
-                if (invoiceItems.Count == 0)
+                string selectedHeader = NormalizeBulkHeader(
+                    Convert.ToString(selectedColumn.Header));
+
+                if (selectedHeader == NormalizeBulkHeader("اسم الصنف"))
                 {
-                    invoiceItems.Add(new PurchaseInvoiceItem
-                    {
-                        Quantity = 1,
-                        FreeQuantity = 0,
-                        DiscountPercent = 0,
-                        TaxPercent = 0,
-                        IsTaxDeductible = false,
-                        BarcodeInput = "",
-                        BatchNumber = "",
-                        Notes = ""
-                    });
+                    PasteBulkProductNames(lines);
+                    return;
                 }
 
-                InvoiceItemsGrid.SelectedItem = invoiceItems[0];
-                InvoiceItemsGrid.CurrentCell =
-                    new DataGridCellInfo(invoiceItems[0], nameColumn);
-                InvoiceItemsGrid.ScrollIntoView(invoiceItems[0], nameColumn);
-                InvoiceItemsGrid.Focus();
-
-                PasteBulkProductNames(lines);
+                PasteBulkCells(rows);
                 return;
             }
 
-            string firstCell = GetBulkCell(lines[0], 0).Trim();
-            if (NormalizeBulkHeader(firstCell) == NormalizeBulkHeader("كود الصنف") ||
-                NormalizeBulkHeader(firstCell) == NormalizeBulkHeader("اسم الصنف"))
-            {
-                ImportBulkText(clipboardText, "لصق من Excel");
-                return;
-            }
+            PasteBulkCells(rows);
+        }
 
-            PasteBulkCells(lines.Select(line => line.Split('\t')).ToArray());
+        private bool IsBulkPasteHeader(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+
+            string normalized = NormalizeBulkHeader(value);
+            return InvoiceItemsGrid.Columns.Any(column =>
+                !column.IsReadOnly &&
+                NormalizeBulkHeader(Convert.ToString(column.Header)) == normalized);
         }
 
         private void PasteBulkProductNames(string[] names)
@@ -1271,7 +1284,7 @@ namespace Ocore.desktop.Views
                 errors.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
         }
 
-        private void PasteBulkCells(string[][] pastedRows)
+        private void PasteBulkCells(string[][] pastedRows, string[] sourceHeaders = null)
         {
             if (pastedRows == null || pastedRows.Length == 0)
                 return;
@@ -1284,13 +1297,21 @@ namespace Ocore.desktop.Views
                 : -1;
             var startItem = InvoiceItemsGrid.CurrentCell.Item as PurchaseInvoiceItem;
 
-            if (startColumn < 0)
+            if (startItem == null)
+                startItem = InvoiceItemsGrid.SelectedItem as PurchaseInvoiceItem;
+
+            if (sourceHeaders == null && startColumn < 0)
             {
                 MessageBox.Show("حدد أول خلية تريد بدء اللصق منها داخل الجدول.");
                 return;
             }
 
-            int startRow = startItem != null ? invoiceItems.IndexOf(startItem) : invoiceItems.Count;
+            int startRow = startItem != null
+                ? invoiceItems.IndexOf(startItem)
+                : sourceHeaders != null
+                    ? Math.Max(0, invoiceItems.ToList().FindIndex(item => item == null || item.ProductId <= 0))
+                    : invoiceItems.Count;
+
             if (startRow < 0)
                 startRow = invoiceItems.Count;
 
@@ -1325,12 +1346,27 @@ namespace Ocore.desktop.Views
 
                 for (int colOffset = 0; colOffset < cells.Length; colOffset++)
                 {
-                    int displayIndex = startColumn + colOffset;
-                    if (displayIndex < 0 || displayIndex >= InvoiceItemsGrid.Columns.Count)
-                        continue;
+                    DataGridColumn column;
 
-                    var column = InvoiceItemsGrid.Columns
-                        .FirstOrDefault(c => c.DisplayIndex == displayIndex);
+                    if (sourceHeaders != null)
+                    {
+                        if (colOffset >= sourceHeaders.Length)
+                            continue;
+
+                        string sourceHeader = NormalizeBulkHeader(sourceHeaders[colOffset] ?? "");
+                        column = InvoiceItemsGrid.Columns.FirstOrDefault(c =>
+                            NormalizeBulkHeader(Convert.ToString(c.Header)) == sourceHeader);
+                    }
+                    else
+                    {
+                        int displayIndex = startColumn + colOffset;
+                        if (displayIndex < 0 || displayIndex >= InvoiceItemsGrid.Columns.Count)
+                            continue;
+
+                        column = InvoiceItemsGrid.Columns
+                            .FirstOrDefault(c => c.DisplayIndex == displayIndex);
+                    }
+
                     if (column == null || column.IsReadOnly)
                         continue;
 
