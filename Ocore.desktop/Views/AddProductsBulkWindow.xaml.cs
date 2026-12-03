@@ -39,6 +39,13 @@ namespace Ocore.desktop.Views
 
             LoadCategories();
 
+            DefaultCategoryComboBox.ItemsSource = categories;
+            DefaultCategoryComboBox.DisplayMemberPath = "Value";
+            DefaultCategoryComboBox.SelectedValuePath = "Key";
+            DefaultCategoryComboBox.SelectedValue = 0;
+            DefaultCategoryComboBox.SelectionChanged +=
+                DefaultCategoryComboBox_SelectionChanged;
+
             ProductsDataGrid.ItemsSource = rows;
 
             // متابعة إضافة وحذف الصفوف وتعديل بياناتها.
@@ -115,9 +122,44 @@ namespace Ocore.desktop.Views
             UpdateSummary();
         }
 
+        private void DefaultCategoryComboBox_SelectionChanged(
+            object sender,
+            SelectionChangedEventArgs e)
+        {
+            if (DefaultCategoryComboBox == null ||
+                DefaultCategoryComboBox.SelectedValue == null)
+                return;
+
+            int categoryId;
+            if (!int.TryParse(
+                DefaultCategoryComboBox.SelectedValue.ToString(),
+                out categoryId))
+                return;
+
+            foreach (BulkProductRow row in rows)
+            {
+                if (!row.IsSaved && !row.IsCategoryOverridden)
+                    row.ApplyDefaultCategory(categoryId);
+            }
+        }
+
         private void AddNewRow()
         {
-            rows.Add(new BulkProductRow(categories));
+            var row = new BulkProductRow(categories);
+
+            if (DefaultCategoryComboBox != null &&
+                DefaultCategoryComboBox.SelectedValue != null)
+            {
+                int categoryId;
+                if (int.TryParse(
+                    DefaultCategoryComboBox.SelectedValue.ToString(),
+                    out categoryId))
+                {
+                    row.ApplyDefaultCategory(categoryId);
+                }
+            }
+
+            rows.Add(row);
         }
 
         private void AddRowButton_Click(
@@ -1167,6 +1209,7 @@ namespace Ocore.desktop.Views
         private string status;
         private bool requiresExpiryDate;
         private bool isSaved;
+        private bool isCategoryOverridden;
 
         public event PropertyChangedEventHandler PropertyChanged;
 
@@ -1199,9 +1242,22 @@ namespace Ocore.desktop.Views
             set
             {
                 categoryId = value;
+                isCategoryOverridden = true;
                 OnPropertyChanged("CategoryId");
                 OnPropertyChanged("CategoryName");
             }
+        }
+
+        public bool IsCategoryOverridden
+        {
+            get { return isCategoryOverridden; }
+        }
+
+        public void ApplyDefaultCategory(int value)
+        {
+            categoryId = value;
+            OnPropertyChanged("CategoryId");
+            OnPropertyChanged("CategoryName");
         }
 
         public string CategoryName
