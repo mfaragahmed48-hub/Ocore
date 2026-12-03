@@ -148,9 +148,13 @@ namespace Ocore.desktop.Views
                 ProductSalesReportTitleTextBlock.Text =
                     report.ProductName + " (" + report.ProductCode + ")";
 
-                ProductNetQuantityTextBlock.Text =
-                    report.NetPQuantity.ToString("N2") + " " + unitName +
-                    "  +  " + report.NetUQuantity.ToString("N2") + " " + smallUnitName;
+                ProductNetPQuantityLabelTextBlock.Text = unitName + " (P)";
+                ProductNetPQuantityTextBlock.Text =
+                    report.NetPQuantity.ToString("N2");
+
+                ProductNetUQuantityLabelTextBlock.Text = smallUnitName + " (U)";
+                ProductNetUQuantityTextBlock.Text =
+                    report.NetUQuantity.ToString("N2");
                 ProductInvoiceCountTextBlock.Text =
                     report.InvoiceCount.ToString("N0");
                 ProductNetSalesTextBlock.Text = report.NetSales.ToString("N2") + " ج.م";

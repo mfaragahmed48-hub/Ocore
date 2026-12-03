@@ -520,17 +520,52 @@
                                            Foreground="#1E293B"
                                            Margin="0,0,0,10"/>
                                 <UniformGrid Columns="4">
-                                    <StackPanel Margin="5">
-                                        <TextBlock Text="صافي الكمية"
-                                                   FontSize="11"
-                                                   Foreground="#64748B"/>
-                                        <TextBlock x:Name="ProductNetQuantityTextBlock"
-                                                   Text="—"
-                                                   FontSize="17"
-                                                   FontWeight="Bold"
-                                                   Foreground="#1E293B"
-                                                   Margin="0,4,0,0"/>
-                                    </StackPanel>
+                                    <Grid Margin="3">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0"
+                                                Background="White"
+                                                BorderBrush="#E2E8F0"
+                                                BorderThickness="1"
+                                                CornerRadius="6"
+                                                Padding="8"
+                                                Margin="2">
+                                            <StackPanel>
+                                                <TextBlock x:Name="ProductNetPQuantityLabelTextBlock"
+                                                           Text="P"
+                                                           FontSize="11"
+                                                           Foreground="#64748B"/>
+                                                <TextBlock x:Name="ProductNetPQuantityTextBlock"
+                                                           Text="—"
+                                                           FontSize="17"
+                                                           FontWeight="Bold"
+                                                           Foreground="#1E293B"
+                                                           Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Column="1"
+                                                Background="White"
+                                                BorderBrush="#E2E8F0"
+                                                BorderThickness="1"
+                                                CornerRadius="6"
+                                                Padding="8"
+                                                Margin="2">
+                                            <StackPanel>
+                                                <TextBlock x:Name="ProductNetUQuantityLabelTextBlock"
+                                                           Text="U"
+                                                           FontSize="11"
+                                                           Foreground="#64748B"/>
+                                                <TextBlock x:Name="ProductNetUQuantityTextBlock"
+                                                           Text="—"
+                                                           FontSize="17"
+                                                           FontWeight="Bold"
+                                                           Foreground="#1E293B"
+                                                           Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
                                     <StackPanel Margin="5">
                                         <TextBlock Text="عدد الفواتير"
                                                    FontSize="11"
