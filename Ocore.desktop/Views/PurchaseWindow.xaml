@@ -466,81 +466,115 @@
 
                 <Grid Grid.Row="0" Margin="2,0,2,4">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
                     <TextBlock Text="أصناف الفاتورة"
                                FontSize="13"
                                FontWeight="Bold"
                                Foreground="{StaticResource PrimaryBrush}"
-                               VerticalAlignment="Center"/>
+                               VerticalAlignment="Center"
+                               Margin="0,0,10,0"/>
 
-                    <StackPanel Grid.Column="1"
-                                Orientation="Horizontal"
-                                VerticalAlignment="Center">
-                        <TextBlock Text="أدخل الصنف بالكود أو الاسم، وامسح باركود التشغيلة والصلاحية داخل الصف"
-                                   FontSize="9"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,8,0"/>
+                    <Grid Grid.Column="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
 
-                        <Button Content="+ إضافة صف"
-                                Width="90"
-                                Style="{StaticResource PrimaryButton}"
-                                Margin="2,0"
-                                Click="AddInvoiceRowButton_Click"/>
+                        <!-- السطر الأول: البحث وإدارة الصفوف -->
+                        <Grid Grid.Row="0" Margin="0,0,0,3">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
 
-                        <Button Content="حذف الصف"
-                                Width="85"
-                                Style="{StaticResource DangerButton}"
-                                Margin="2,0"
-                                Click="RemoveInvoiceRowButton_Click"/>
+                            <TextBlock Text="أدخل الصنف بالكود أو الاسم، وامسح باركود التشغيلة والصلاحية داخل الصف"
+                                       FontSize="9"
+                                       Foreground="{StaticResource MutedBrush}"
+                                       VerticalAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,6,0"/>
 
-                        <Button x:Name="BulkInsertRowButton"
-                                Content="إضافة صف في المكان المحدد"
-                                Width="150"
-                                Style="{StaticResource SecondaryButton}"
-                                Margin="5,0,2,0"
-                                Visibility="Collapsed"/>
+                            <Button Grid.Column="1"
+                                    Content="+ إضافة صف"
+                                    Width="90"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Margin="2,0"
+                                    Click="AddInvoiceRowButton_Click"/>
 
-                        <Button x:Name="BulkPasteButton"
-                                Content="لصق من Excel"
-                                Width="100"
-                                Style="{StaticResource SecondaryButton}"
-                                Margin="5,0,2,0"
-                                Visibility="Collapsed"/>
+                            <Button Grid.Column="2"
+                                    Content="حذف الصف"
+                                    Width="85"
+                                    Style="{StaticResource DangerButton}"
+                                    Margin="2,0"
+                                    Click="RemoveInvoiceRowButton_Click"/>
+                        </Grid>
 
-                        <Button x:Name="BulkImportExcelButton"
-                                Content="استيراد Excel"
-                                Width="95"
-                                Style="{StaticResource SecondaryButton}"
-                                Margin="2,0"
-                                Visibility="Collapsed"/>
+                        <!-- السطر الثاني: أدوات اللصق وExcel والتعليمات -->
+                        <Grid Grid.Row="1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
 
-                        <Button x:Name="BulkExportExcelButton"
-                                Content="تصدير Excel"
-                                Width="90"
-                                Style="{StaticResource SecondaryButton}"
-                                Margin="2,0"
-                                Visibility="Collapsed"/>
+                            <Button x:Name="BulkInsertRowButton"
+                                    Content="إضافة صف في المكان المحدد"
+                                    Width="150"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Margin="5,0,2,0"
+                                    Visibility="Collapsed"/>
 
-                        <TextBlock x:Name="BulkCopyHintTextBlock"
-                                   Text="Ctrl+C للنسخ"
-                                   FontSize="9"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   VerticalAlignment="Center"
-                                   Margin="5,0,2,0"
-                                   Visibility="Collapsed"/>
+                            <Button x:Name="BulkPasteButton"
+                                    Grid.Column="1"
+                                    Content="لصق من Excel"
+                                    Width="100"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Margin="5,0,2,0"
+                                    Visibility="Collapsed"/>
 
-                        <TextBlock x:Name="BulkHelpTextBlock"
-                                   Text="انسخ الجدول من Excel والصقه مباشرة هنا باستخدام Ctrl+V. يمكنك أيضًا لصق عمود واحد بعد تحديد أول خلية في العمود المطلوب. ستُضاف الصفوف تلقائيًا، ولن يُقبل إلا الصنف المسجل مسبقًا."
-                                   TextWrapping="Wrap"
-                                   FontSize="9"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   Margin="3,4,3,0"
-                                   Visibility="Collapsed"/>
-                    </StackPanel>
+                            <Button x:Name="BulkImportExcelButton"
+                                    Grid.Column="2"
+                                    Content="استيراد Excel"
+                                    Width="95"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Margin="2,0"
+                                    Visibility="Collapsed"/>
+
+                            <Button x:Name="BulkExportExcelButton"
+                                    Grid.Column="3"
+                                    Content="تصدير Excel"
+                                    Width="90"
+                                    Style="{StaticResource SecondaryButton}"
+                                    Margin="2,0"
+                                    Visibility="Collapsed"/>
+
+                            <TextBlock x:Name="BulkCopyHintTextBlock"
+                                       Grid.Column="4"
+                                       Text="Ctrl+C للنسخ"
+                                       FontSize="9"
+                                       Foreground="{StaticResource MutedBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="5,0,2,0"
+                                       Visibility="Collapsed"/>
+
+                            <TextBlock x:Name="BulkHelpTextBlock"
+                                       Grid.Column="5"
+                                       Text="انسخ الجدول من Excel والصقه مباشرة هنا باستخدام Ctrl+V. يمكنك أيضًا لصق عمود واحد بعد تحديد أول خلية في العمود المطلوب. ستُضاف الصفوف تلقائيًا، ولن يُقبل إلا الصنف المسجل مسبقًا."
+                                       TextWrapping="Wrap"
+                                       FontSize="9"
+                                       Foreground="{StaticResource MutedBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="6,0,3,0"
+                                       Visibility="Collapsed"/>
+                        </Grid>
+                    </Grid>
                 </Grid>
 
                 <DataGrid x:Name="InvoiceItemsGrid"
