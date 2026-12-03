@@ -119,6 +119,7 @@ namespace Ocore.desktop.Views
                 InvoiceItemsGrid.SelectionUnit = DataGridSelectionUnit.CellOrRowHeader;
 
                 BulkPasteButton.Click += BulkPasteButton_Click;
+                BulkInsertRowButton.Click += BulkInsertRowButton_Click;
                 BulkImportExcelButton.Click += ImportBulkExcelButton_Click;
                 BulkExportExcelButton.Click += BulkExportExcelButton_Click;
                 InvoiceItemsGrid.PreviewKeyDown += InvoiceItemsGrid_BulkPreviewKeyDown;
@@ -1132,6 +1133,86 @@ namespace Ocore.desktop.Views
                 invoiceItems.Remove(selectedItem);
                 UpdateTotal();
             }
+        }
+
+        private void BulkInsertRowButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!bulkEntryMode)
+                return;
+
+            // احفظ موضع الصف المحدد قبل إنهاء أي عملية تحرير جارية.
+            PurchaseInvoiceItem anchorItem =
+                InvoiceItemsGrid.CurrentCell.Item as PurchaseInvoiceItem;
+
+            if (anchorItem == null)
+                anchorItem = InvoiceItemsGrid.SelectedItem as PurchaseInvoiceItem;
+
+            InvoiceItemsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            InvoiceItemsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+
+            int insertIndex = anchorItem != null
+                ? invoiceItems.IndexOf(anchorItem)
+                : invoiceItems.Count;
+
+            if (insertIndex < 0)
+                insertIndex = invoiceItems.Count;
+
+            var newItem = new PurchaseInvoiceItem
+            {
+                ProductId = 0,
+                ItemName = "",
+                ProductCode = "",
+                Manufacturer = "",
+                UnitName = "",
+                PackageUnitName = "",
+                SmallUnitName = "",
+                UnitsPerPackage = 1,
+                BatchNumber = "",
+                ExpiryDate = null,
+                ExpiryDateText = "",
+                Quantity = 1,
+                FreeQuantity = 0,
+                DiscountPercent = 0,
+                TaxPercent = 0,
+                IsTaxDeductible = false,
+                BarcodeInput = "",
+                Notes = ""
+            };
+
+            invoiceItems.Insert(insertIndex, newItem);
+            RefreshInvoiceGrid();
+            InvoiceItemsGrid.ScrollIntoView(newItem);
+            InvoiceItemsGrid.SelectedItem = newItem;
+
+            DataGridColumn firstColumn = InvoiceItemsGrid.Columns
+                .FirstOrDefault(column =>
+                    !column.IsReadOnly &&
+                    string.Equals(
+                        Convert.ToString(column.Header),
+                        "كود الصنف",
+                        StringComparison.CurrentCultureIgnoreCase));
+
+            if (firstColumn == null)
+            {
+                firstColumn = InvoiceItemsGrid.Columns
+                    .FirstOrDefault(column => !column.IsReadOnly);
+            }
+
+            if (firstColumn != null)
+            {
+                InvoiceItemsGrid.CurrentCell =
+                    new DataGridCellInfo(newItem, firstColumn);
+
+                Dispatcher.BeginInvoke(
+                    new Action(() =>
+                    {
+                        InvoiceItemsGrid.Focus();
+                        InvoiceItemsGrid.BeginEdit();
+                    }),
+                    DispatcherPriority.Background);
+            }
+
+            UpdateTotal();
         }
 
         private void BulkPasteButton_Click(object sender, RoutedEventArgs e)
