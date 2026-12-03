@@ -753,6 +753,149 @@ ORDER BY NetSales DESC, ProductName COLLATE NOCASE;";
             return result;
         }
 
+        // ملخص مساهمة التصنيف المختار مقارنة بصافي مبيعات جميع الأصناف خلال الفترة.
+        // يشمل المقام الأصناف غير المصنفة، ويُحسب بعد الخصومات والمرتجعات.
+        public CategorySalesContribution GetCategorySalesContribution(
+            int userId,
+            DateTime fromDate,
+            DateTime toDate,
+            int categoryId)
+        {
+            ValidateReportPermission(userId);
+            ValidateDates(fromDate, toDate);
+
+            if (categoryId <= 0)
+                throw new ArgumentOutOfRangeException("categoryId");
+
+            const string sql = @"
+WITH CategorySales AS
+(
+    SELECT COALESCE(SUM(
+        CASE
+            WHEN LOWER(COALESCE(si.TaxStatus, 'Legacy')) = 'calculated'
+            THEN COALESCE(si.TaxableAmount, 0)
+               + COALESCE(si.VatAmount, 0)
+               + COALESCE(si.ScheduleTaxAmount, 0)
+            ELSE COALESCE(si.Total, 0) - COALESCE(si.DiscountAmount, 0)
+        END
+    ), 0) AS SalesAmount
+    FROM SalesInvoiceItems si
+    INNER JOIN SalesInvoices inv ON inv.Id = si.InvoiceId
+    WHERE si.CategoryId = @CategoryId
+      AND inv.Status = 'Completed'
+      AND inv.CreatedAt >= @FromDate
+      AND inv.CreatedAt < @ToDate
+),
+CategoryReturns AS
+(
+    SELECT COALESCE(SUM(
+        CASE
+            WHEN LOWER(COALESCE(sri.TaxStatus, 'Legacy')) = 'calculated'
+            THEN COALESCE(sri.TaxableAmount, 0)
+               + COALESCE(sri.VatAmount, 0)
+               + COALESCE(sri.ScheduleTaxAmount, 0)
+            ELSE COALESCE(sri.Total, 0) - COALESCE(sri.DiscountAmount, 0)
+        END
+    ), 0) AS ReturnsAmount
+    FROM SalesReturnItems sri
+    INNER JOIN SalesReturns sr ON sr.Id = sri.ReturnId
+    INNER JOIN SalesInvoiceItems originalItem
+        ON originalItem.Id = sri.InvoiceItemId
+    WHERE originalItem.CategoryId = @CategoryId
+      AND sr.Status = 'Completed'
+      AND sr.CreatedAt >= @FromDate
+      AND sr.CreatedAt < @ToDate
+),
+AllSales AS
+(
+    SELECT COALESCE(SUM(
+        CASE
+            WHEN LOWER(COALESCE(si.TaxStatus, 'Legacy')) = 'calculated'
+            THEN COALESCE(si.TaxableAmount, 0)
+               + COALESCE(si.VatAmount, 0)
+               + COALESCE(si.ScheduleTaxAmount, 0)
+            ELSE COALESCE(si.Total, 0) - COALESCE(si.DiscountAmount, 0)
+        END
+    ), 0) AS SalesAmount
+    FROM SalesInvoiceItems si
+    INNER JOIN SalesInvoices inv ON inv.Id = si.InvoiceId
+    WHERE inv.Status = 'Completed'
+      AND inv.CreatedAt >= @FromDate
+      AND inv.CreatedAt < @ToDate
+),
+AllReturns AS
+(
+    SELECT COALESCE(SUM(
+        CASE
+            WHEN LOWER(COALESCE(sri.TaxStatus, 'Legacy')) = 'calculated'
+            THEN COALESCE(sri.TaxableAmount, 0)
+               + COALESCE(sri.VatAmount, 0)
+               + COALESCE(sri.ScheduleTaxAmount, 0)
+            ELSE COALESCE(sri.Total, 0) - COALESCE(sri.DiscountAmount, 0)
+        END
+    ), 0) AS ReturnsAmount
+    FROM SalesReturnItems sri
+    INNER JOIN SalesReturns sr ON sr.Id = sri.ReturnId
+    WHERE sr.Status = 'Completed'
+      AND sr.CreatedAt >= @FromDate
+      AND sr.CreatedAt < @ToDate
+)
+SELECT
+    CategorySales.SalesAmount - CategoryReturns.ReturnsAmount AS CategoryNetSales,
+    AllSales.SalesAmount - AllReturns.ReturnsAmount AS TotalNetSales
+FROM CategorySales, CategoryReturns, AllSales, AllReturns;";
+
+            string connectionString =
+                "Data Source=" + databaseManager.GetDatabasePath() +
+                ";Version=3;";
+
+            using (var connection = new SQLiteConnection(connectionString))
+            {
+                connection.Open();
+
+                using (var command = new SQLiteCommand(sql, connection))
+                {
+                    AddDateParameters(command, fromDate, toDate);
+                    command.Parameters.AddWithValue("@CategoryId", categoryId);
+
+                    using (var reader = command.ExecuteReader())
+                    {
+                        if (reader.Read())
+                        {
+                            double categoryNetSales =
+                                Convert.ToDouble(reader["CategoryNetSales"]);
+                            double totalNetSales =
+                                Convert.ToDouble(reader["TotalNetSales"]);
+
+                            double contributionPercentage =
+                                totalNetSales > 0.000001
+                                ? (categoryNetSales / totalNetSales) * 100.0
+                                : 0.0;
+
+                            return new CategorySalesContribution
+                            {
+                                CategoryNetSales = categoryNetSales,
+                                TotalNetSales = totalNetSales,
+                                ContributionPercentage = Math.Round(
+                                    contributionPercentage,
+                                    2,
+                                    MidpointRounding.AwayFromZero)
+                            };
+                        }
+                    }
+                }
+            }
+
+            return new CategorySalesContribution();
+        }
+
+        public class CategorySalesContribution
+        {
+            public double CategoryNetSales { get; set; }
+            public double TotalNetSales { get; set; }
+            public double ContributionPercentage { get; set; }
+        }
+
         public class CategorySalesReportRow
         {
             public int ProductId { get; set; }
