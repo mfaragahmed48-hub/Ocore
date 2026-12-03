@@ -2039,6 +2039,105 @@ ORDER BY Name;";
 
         #endregion
 
+        // يكتشف كل المفاتيح الخارجية التي تشير مباشرة إلى Products(Id)،
+        // حتى لا يؤدي إضافة جدول جديد مستقبلًا إلى فشل الحذف برسالة SQLite خام.
+        // يُستثنى ProductBarcodes لأنه جدول تابع يمكن تنظيفه بأمان قبل حذف الصنف.
+        private List<string> GetProductForeignKeyReferences(
+            SQLiteConnection connection,
+            SQLiteTransaction transaction,
+            int productId)
+        {
+            var tableNames = new List<string>();
+
+            using (var command = new SQLiteCommand(
+                @"SELECT name
+                  FROM sqlite_master
+                  WHERE type = 'table'
+                    AND name NOT LIKE 'sqlite_%'
+                  ORDER BY name;",
+                connection,
+                transaction))
+            using (var reader = command.ExecuteReader())
+            {
+                while (reader.Read())
+                    tableNames.Add(Convert.ToString(reader["name"]));
+            }
+
+            var references = new List<string>();
+
+            foreach (string tableName in tableNames)
+            {
+                if (string.Equals(
+                    tableName,
+                    "ProductBarcodes",
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string escapedTableName = tableName.Replace("\"", "\"\"");
+
+                using (var command = new SQLiteCommand(
+                    "PRAGMA foreign_key_list(\"" + escapedTableName + "\");",
+                    connection,
+                    transaction))
+                using (var reader = command.ExecuteReader())
+                {
+                    while (reader.Read())
+                    {
+                        string referencedTable =
+                            Convert.ToString(reader["table"]);
+                        string sourceColumn =
+                            Convert.ToString(reader["from"]);
+                        string targetColumn =
+                            Convert.ToString(reader["to"]);
+
+                        if (!string.Equals(
+                                referencedTable,
+                                "Products",
+                                StringComparison.OrdinalIgnoreCase) ||
+                            (!string.IsNullOrWhiteSpace(targetColumn) &&
+                             !string.Equals(
+                                targetColumn,
+                                "Id",
+                                StringComparison.OrdinalIgnoreCase)) ||
+                            string.IsNullOrWhiteSpace(sourceColumn))
+                        {
+                            continue;
+                        }
+
+                        string escapedColumn = sourceColumn.Replace("\"", "\"\"");
+
+                        using (var countCommand = new SQLiteCommand(
+                            "SELECT COUNT(*) FROM \"" + escapedTableName +
+                            "\" WHERE \"" + escapedColumn + "\" = @ProductId;",
+                            connection,
+                            transaction))
+                        {
+                            countCommand.Parameters.AddWithValue(
+                                "@ProductId",
+                                productId);
+
+                            int count = Convert.ToInt32(
+                                countCommand.ExecuteScalar());
+
+                            if (count > 0)
+                            {
+                                string description =
+                                    tableName + " (" + count.ToString(
+                                        CultureInfo.InvariantCulture) + ")";
+
+                                if (!references.Contains(description))
+                                    references.Add(description);
+                            }
+                        }
+                    }
+                }
+            }
+
+            return references;
+        }
+
         #region Delete Product
 
         public void DeleteProduct(int currentUserId, int productId)
@@ -2106,6 +2205,22 @@ ORDER BY Name;";
                                     "لا يمكن حذف هذا الصنف نهائيًا لوجود سجلات مخزون أو " +
                                     "تكلفة أو جرد أو فواتير مرتبطة به. يمكنك أرشفته بدلًا من ذلك.");
                             }
+                        }
+
+                        // فحص جميع علاقات المفتاح الخارجي الفعلية قبل الحذف.
+                        // هذا الفحص ديناميكي ويشمل أي جداول تُضاف مستقبلًا.
+                        List<string> foreignKeyReferences =
+                            GetProductForeignKeyReferences(
+                                connection,
+                                transaction,
+                                productId);
+
+                        if (foreignKeyReferences.Count > 0)
+                        {
+                            throw new InvalidOperationException(
+                                "لا يمكن حذف الصنف نهائيًا لوجود سجلات مرتبطة به في الجداول التالية: " +
+                                string.Join("، ", foreignKeyReferences) +
+                                ". يمكنك أرشفة الصنف بدلًا من ذلك.");
                         }
 
                         using (var command = new SQLiteCommand(
