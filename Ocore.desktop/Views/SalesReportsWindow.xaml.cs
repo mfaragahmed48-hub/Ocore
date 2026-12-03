@@ -93,6 +93,21 @@ namespace Ocore.desktop.Views
                 int categoryId = Convert.ToInt32(
                     CategorySalesComboBox.SelectedValue);
 
+                var contribution = reportsService.GetCategorySalesContribution(
+                    currentUserId,
+                    fromDate,
+                    toDate,
+                    categoryId);
+
+                CategoryNetSalesTextBlock.Text =
+                    contribution.CategoryNetSales.ToString("N2") + " ج.م";
+
+                TotalNetSalesTextBlock.Text =
+                    contribution.TotalNetSales.ToString("N2") + " ج.م";
+
+                CategoryContributionTextBlock.Text =
+                    contribution.ContributionPercentage.ToString("N2") + "%";
+
                 var rows = reportsService.GetCategorySalesReport(
                     currentUserId,
                     fromDate,
