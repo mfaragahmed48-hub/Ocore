@@ -2549,7 +2549,8 @@ namespace Ocore.desktop.Views
 
         private void RefreshInvoiceGrid()
         {
-            InvoiceItemsGrid.Items.Refresh();
+            // ObservableCollection and PurchaseInvoiceItem notifications update the grid automatically.
+            // Avoid Items.Refresh() while the DataGrid is in an AddNew/EditItem transaction.
             InvoiceItemsGrid.UpdateLayout();
 
             if (invoiceItems.Count > 0)
