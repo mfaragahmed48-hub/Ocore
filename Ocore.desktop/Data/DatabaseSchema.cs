@@ -488,6 +488,7 @@ VALUES (1);
 
             // إضافة تفاصيل الخصم لكل بند في فاتورة البيع.
             EnsureSalesInvoiceItemDiscountColumns(connection);
+            EnsureSalesInvoiceItemCategoryColumn(connection);
 
             EnsureSalesInvoicesCustomerIdIndex(connection);
 
@@ -852,6 +853,49 @@ CREATE TABLE IF NOT EXISTS PrinterConfigurations
                 }
 
                 existingColumns.Add(column.Key);
+            }
+        }
+
+        // حفظ التصنيف الذي كان مرتبطًا بالصنف وقت البيع، دون التأثر بتعديل التصنيف لاحقًا.
+        // يتم ترحيل الفواتير القديمة مرة واحدة باستخدام التصنيف الحالي المتاح وقت الترقية.
+        private static void EnsureSalesInvoiceItemCategoryColumn(
+            SQLiteConnection connection)
+        {
+            var existingColumns = new List<string>();
+
+            using (var command = new SQLiteCommand(
+                "PRAGMA table_info(SalesInvoiceItems);", connection))
+            using (var reader = command.ExecuteReader())
+            {
+                while (reader.Read())
+                    existingColumns.Add(reader["name"].ToString());
+            }
+
+            if (!ContainsColumn(existingColumns, "CategoryId"))
+            {
+                using (var command = new SQLiteCommand(
+                    @"ALTER TABLE SalesInvoiceItems
+                      ADD COLUMN CategoryId INTEGER NULL;
+
+                      UPDATE SalesInvoiceItems
+                      SET CategoryId = (
+                          SELECT p.CategoryId
+                          FROM Products p
+                          WHERE p.Id = SalesInvoiceItems.ProductId
+                      );",
+                    connection))
+                {
+                    command.ExecuteNonQuery();
+                }
+            }
+
+            using (var command = new SQLiteCommand(@"
+                CREATE INDEX IF NOT EXISTS
+                IX_SalesInvoiceItems_CategoryId
+                ON SalesInvoiceItems(CategoryId);
+            ", connection))
+            {
+                command.ExecuteNonQuery();
             }
         }
 
