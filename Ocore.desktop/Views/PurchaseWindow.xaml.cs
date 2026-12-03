@@ -1169,7 +1169,7 @@ namespace Ocore.desktop.Views
                 InvoiceItemsGrid.ScrollIntoView(invoiceItems[0], nameColumn);
                 InvoiceItemsGrid.Focus();
 
-                PasteBulkCells(lines.Select(line => new[] { line }).ToArray());
+                PasteBulkProductNames(lines);
                 return;
             }
 
@@ -1182,6 +1182,62 @@ namespace Ocore.desktop.Views
             }
 
             PasteBulkCells(lines.Select(line => line.Split('\t')).ToArray());
+        }
+
+        private void PasteBulkProductNames(string[] names)
+        {
+            var errors = new List<string>();
+            int added = 0;
+
+            foreach (string rawName in names)
+            {
+                string name = (rawName ?? "").Trim();
+                if (string.IsNullOrWhiteSpace(name))
+                    continue;
+
+                Product product = FindProductForInvoiceEntry(name, false);
+                if (product == null)
+                {
+                    errors.Add("اسم الصنف غير مسجل: " + name);
+                    continue;
+                }
+
+                PurchaseInvoiceItem item = invoiceItems.FirstOrDefault(
+                    existing => existing != null && existing.ProductId <= 0);
+
+                if (item == null)
+                {
+                    item = new PurchaseInvoiceItem
+                    {
+                        Quantity = 1,
+                        FreeQuantity = 0,
+                        DiscountPercent = 0,
+                        TaxPercent = 0,
+                        IsTaxDeductible = false,
+                        BarcodeInput = "",
+                        BatchNumber = "",
+                        Notes = ""
+                    };
+                    invoiceItems.Add(item);
+                }
+
+                ApplyProductToInvoiceItem(item, product);
+                packagePrices[item] = product.PurchasePrice;
+                added++;
+            }
+
+            RefreshInvoiceGrid();
+            UpdateTotal();
+
+            string summary = "تم ربط " + added + " صنف بنجاح.";
+            if (errors.Count > 0)
+                summary += "\n\nأصناف لم يتم العثور عليها:\n" +
+                    string.Join("\n", errors.Take(15)) +
+                    (errors.Count > 15 ? "\n... وباقي " + (errors.Count - 15) + " أصناف." : "");
+
+            MessageBox.Show(summary, "لصق أسماء الأصناف",
+                MessageBoxButton.OK,
+                errors.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
         }
 
         private void PasteBulkCells(string[][] pastedRows)
