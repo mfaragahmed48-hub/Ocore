@@ -347,6 +347,77 @@
                     </DockPanel>
                 </Border>
 
+                <!-- تقرير المبيعات حسب التصنيف -->
+                <Border Style="{StaticResource CardStyle}"
+                        Margin="6,0,6,12">
+                    <StackPanel>
+                        <TextBlock Text="تقرير المبيعات حسب التصنيف"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   Foreground="#1E293B"
+                                   Margin="0,0,0,5"/>
+                        <TextBlock Text="اختر تصنيفًا لعرض الأصناف التابعة له ومبيعاتها ومرتجعاتها خلال الفترة المحددة."
+                                   FontSize="11"
+                                   Foreground="#64748B"
+                                   Margin="0,0,0,12"
+                                   TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal"
+                                    VerticalAlignment="Center"
+                                    Margin="0,0,0,12">
+                            <TextBlock Text="التصنيف:"
+                                       VerticalAlignment="Center"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,8,0"/>
+                            <ComboBox x:Name="CategorySalesComboBox"
+                                      Width="260"
+                                      Height="34"
+                                      DisplayMemberPath="Value"
+                                      SelectedValuePath="Key"
+                                      Margin="0,0,12,0"/>
+                            <Button x:Name="LoadCategorySalesButton"
+                                    Content="عرض مبيعات التصنيف"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Click="LoadCategorySalesButton_Click"/>
+                        </StackPanel>
+                        <DataGrid x:Name="CategorySalesDataGrid"
+                                  Style="{StaticResource DataGridStyle}"
+                                  Height="280"
+                                  MinWidth="900"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                  ScrollViewer.VerticalScrollBarVisibility="Auto">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="كود الصنف"
+                                                    Binding="{Binding ProductId}"
+                                                    Width="90"/>
+                                <DataGridTextColumn Header="اسم الصنف"
+                                                    Binding="{Binding ProductName}"
+                                                    Width="*"/>
+                                <DataGridTextColumn Header="الكمية المباعة"
+                                                    Binding="{Binding SoldQuantity, StringFormat=N2}"
+                                                    Width="125"/>
+                                <DataGridTextColumn Header="قيمة المبيعات"
+                                                    Binding="{Binding SalesAmount, StringFormat=N2}"
+                                                    Width="135"/>
+                                <DataGridTextColumn Header="الكمية المرتجعة"
+                                                    Binding="{Binding ReturnedQuantity, StringFormat=N2}"
+                                                    Width="135"/>
+                                <DataGridTextColumn Header="قيمة المرتجعات"
+                                                    Binding="{Binding ReturnsAmount, StringFormat=N2}"
+                                                    Width="135"/>
+                                <DataGridTextColumn Header="صافي الكمية"
+                                                    Binding="{Binding NetQuantity, StringFormat=N2}"
+                                                    Width="115"/>
+                                <DataGridTextColumn Header="صافي المبيعات"
+                                                    Binding="{Binding NetSales, StringFormat=N2}"
+                                                    Width="135"/>
+                                <DataGridTextColumn Header="عدد الفواتير"
+                                                    Binding="{Binding InvoiceCount}"
+                                                    Width="100"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </Border>
+
                 <!-- أداء الموظفين -->
                 <Border Style="{StaticResource CardStyle}"
                         Margin="6,0,6,12">
