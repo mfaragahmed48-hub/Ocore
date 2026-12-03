@@ -667,7 +667,7 @@ namespace Ocore.desktop.Services
                             using (var command = new SQLiteCommand(
     @"INSERT INTO SalesInvoiceItems
 (
-    InvoiceId, ProductId, ItemName, UnitName,
+    InvoiceId, ProductId, CategoryId, ItemName, UnitName,
     Quantity, UnitPrice, Total, PackageQuantity,
     DiscountPercentage, DiscountAmount,
     TaxProfileId, TaxProfileCode, TaxProfileName,
@@ -677,7 +677,7 @@ namespace Ocore.desktop.Services
 )
 VALUES
 (
-    @invoiceId, @productId, @name, @unitName,
+    @invoiceId, @productId, @categoryId, @name, @unitName,
     @quantity, @price, @total, @packageQuantity,
     @discountPercentage, @discountAmount,
     NULL, '', '', '', 0, 'Exclusive',
@@ -690,6 +690,11 @@ VALUES
                             {
                                 command.Parameters.AddWithValue("@invoiceId", invoiceId);
                                 command.Parameters.AddWithValue("@productId", line.Product.Id);
+                                command.Parameters.AddWithValue(
+                                    "@categoryId",
+                                    line.Product.CategoryId.HasValue
+                                        ? (object)line.Product.CategoryId.Value
+                                        : DBNull.Value);
                                 command.Parameters.AddWithValue("@name", line.Product.Name);
                                 command.Parameters.AddWithValue("@unitName", line.UnitName);
                                 command.Parameters.AddWithValue("@quantity", line.Quantity);
