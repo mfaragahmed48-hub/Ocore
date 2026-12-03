@@ -2081,6 +2081,20 @@ ORDER BY Name;";
                                 (SELECT COUNT(*) FROM PurchaseInvoiceItems
                                  WHERE ProductId = @Id) +
                                 (SELECT COUNT(*) FROM SalesReturnItems
+                                 WHERE ProductId = @Id) +
+                                (SELECT COUNT(*) FROM PurchaseReturnItems
+                                 WHERE ProductId = @Id) +
+                                (SELECT COUNT(*) FROM InventoryCostLayers
+                                 WHERE ProductId = @Id) +
+                                (SELECT COUNT(*) FROM InventoryCostLayerMovements
+                                 WHERE ProductId = @Id) +
+                                (SELECT COUNT(*) FROM InventoryCountItems
+                                 WHERE ProductId = @Id) +
+                                (SELECT COUNT(*) FROM InventoryCountPendingMovements
+                                 WHERE ProductId = @Id) +
+                                (SELECT COUNT(*) FROM InventoryProductTracking
+                                 WHERE ProductId = @Id) +
+                                (SELECT COUNT(*) FROM InventoryProductTrackingHistory
                                  WHERE ProductId = @Id);",
                             connection, transaction))
                         {
@@ -2089,8 +2103,8 @@ ORDER BY Name;";
                             if (Convert.ToInt32(command.ExecuteScalar()) > 0)
                             {
                                 throw new InvalidOperationException(
-                                    "لا يمكن حذف هذا الصنف نهائيًا لوجود تشغيلات أو " +
-                                    "فواتير أو مرتجعات مرتبطة به. يمكنك أرشفته بدلًا من ذلك.");
+                                    "لا يمكن حذف هذا الصنف نهائيًا لوجود سجلات مخزون أو " +
+                                    "تكلفة أو جرد أو فواتير مرتبطة به. يمكنك أرشفته بدلًا من ذلك.");
                             }
                         }
 
