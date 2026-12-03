@@ -487,6 +487,35 @@
                                 Style="{StaticResource DangerButton}"
                                 Margin="2,0"
                                 Click="RemoveInvoiceRowButton_Click"/>
+
+                        <Button x:Name="BulkPasteButton"
+                                Content="لصق من Excel"
+                                Width="100"
+                                Style="{StaticResource SecondaryButton}"
+                                Margin="5,0,2,0"
+                                Visibility="Collapsed"/>
+
+                        <Button x:Name="BulkImportExcelButton"
+                                Content="استيراد Excel"
+                                Width="95"
+                                Style="{StaticResource SecondaryButton}"
+                                Margin="2,0"
+                                Visibility="Collapsed"/>
+
+                        <Button x:Name="BulkExportExcelButton"
+                                Content="تصدير Excel"
+                                Width="90"
+                                Style="{StaticResource SecondaryButton}"
+                                Margin="2,0"
+                                Visibility="Collapsed"/>
+
+                        <TextBlock x:Name="BulkCopyHintTextBlock"
+                                   Text="Ctrl+C للنسخ"
+                                   FontSize="9"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   VerticalAlignment="Center"
+                                   Margin="5,0,2,0"
+                                   Visibility="Collapsed"/>
                     </StackPanel>
                 </Grid>
 
