@@ -587,6 +587,185 @@ ORDER BY
             return result;
         }
 
+        // التصنيفات النشطة بنفس مصدر صفحة إضافة صنف.
+        public List<KeyValuePair<int, string>> GetCategoriesForSalesReport(
+            int userId)
+        {
+            ValidateReportPermission(userId);
+
+            var result = new List<KeyValuePair<int, string>>();
+            string connectionString =
+                "Data Source=" + databaseManager.GetDatabasePath() +
+                ";Version=3;";
+
+            using (var connection = new SQLiteConnection(connectionString))
+            {
+                connection.Open();
+
+                const string sql = @"
+SELECT Id, Name
+FROM Categories
+WHERE IsActive = 1
+ORDER BY Name;";
+
+                using (var command = new SQLiteCommand(sql, connection))
+                using (var reader = command.ExecuteReader())
+                {
+                    while (reader.Read())
+                    {
+                        result.Add(new KeyValuePair<int, string>(
+                            Convert.ToInt32(reader["Id"]),
+                            Convert.ToString(reader["Name"])));
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        // مبيعات التصنيف المختار. المرتجعات تُحسب بتاريخ إتمامها
+        // وتُنسب إلى تصنيف بند الفاتورة الأصلي المحفوظ وقت البيع.
+        public List<CategorySalesReportRow> GetCategorySalesReport(
+            int userId,
+            DateTime fromDate,
+            DateTime toDate,
+            int categoryId)
+        {
+            ValidateReportPermission(userId);
+            ValidateDates(fromDate, toDate);
+
+            if (categoryId <= 0)
+                throw new ArgumentOutOfRangeException("categoryId");
+
+            var result = new List<CategorySalesReportRow>();
+
+            const string sql = @"
+WITH SalesByProduct AS
+(
+    SELECT
+        si.ProductId,
+        MAX(si.ItemName) AS HistoricalProductName,
+        SUM(COALESCE(si.PackageQuantity, 0)) AS SoldQuantity,
+        SUM(
+            CASE
+                WHEN LOWER(COALESCE(si.TaxStatus, 'Legacy')) = 'calculated'
+                THEN COALESCE(si.TaxableAmount, 0)
+                   + COALESCE(si.VatAmount, 0)
+                   + COALESCE(si.ScheduleTaxAmount, 0)
+                ELSE COALESCE(si.Total, 0) - COALESCE(si.DiscountAmount, 0)
+            END
+        ) AS SalesAmount,
+        COUNT(DISTINCT si.InvoiceId) AS InvoiceCount
+    FROM SalesInvoiceItems si
+    INNER JOIN SalesInvoices inv ON inv.Id = si.InvoiceId
+    WHERE si.CategoryId = @CategoryId
+      AND inv.Status = 'Completed'
+      AND inv.CreatedAt >= @FromDate
+      AND inv.CreatedAt < @ToDate
+    GROUP BY si.ProductId
+),
+ReturnsByProduct AS
+(
+    SELECT
+        sri.ProductId,
+        MAX(COALESCE(sri.ItemName, '')) AS HistoricalProductName,
+        SUM(COALESCE(sri.PackageQuantity, 0)) AS ReturnedQuantity,
+        SUM(
+            CASE
+                WHEN LOWER(COALESCE(sri.TaxStatus, 'Legacy')) = 'calculated'
+                THEN COALESCE(sri.TaxableAmount, 0)
+                   + COALESCE(sri.VatAmount, 0)
+                   + COALESCE(sri.ScheduleTaxAmount, 0)
+                ELSE COALESCE(sri.Total, 0) - COALESCE(sri.DiscountAmount, 0)
+            END
+        ) AS ReturnsAmount
+    FROM SalesReturnItems sri
+    INNER JOIN SalesReturns sr ON sr.Id = sri.ReturnId
+    INNER JOIN SalesInvoiceItems originalItem
+        ON originalItem.Id = sri.InvoiceItemId
+    WHERE originalItem.CategoryId = @CategoryId
+      AND sr.Status = 'Completed'
+      AND sr.CreatedAt >= @FromDate
+      AND sr.CreatedAt < @ToDate
+    GROUP BY sri.ProductId
+),
+ProductActivity AS
+(
+    SELECT ProductId FROM SalesByProduct
+    UNION
+    SELECT ProductId FROM ReturnsByProduct
+)
+SELECT
+    activity.ProductId,
+    COALESCE(NULLIF(p.Name, ''),
+             s.HistoricalProductName,
+             r.HistoricalProductName,
+             '') AS ProductName,
+    COALESCE(s.SoldQuantity, 0) AS SoldQuantity,
+    COALESCE(s.SalesAmount, 0) AS SalesAmount,
+    COALESCE(r.ReturnedQuantity, 0) AS ReturnedQuantity,
+    COALESCE(r.ReturnsAmount, 0) AS ReturnsAmount,
+    COALESCE(s.SoldQuantity, 0) - COALESCE(r.ReturnedQuantity, 0)
+        AS NetQuantity,
+    COALESCE(s.SalesAmount, 0) - COALESCE(r.ReturnsAmount, 0)
+        AS NetSales,
+    COALESCE(s.InvoiceCount, 0) AS InvoiceCount
+FROM ProductActivity activity
+LEFT JOIN SalesByProduct s ON s.ProductId = activity.ProductId
+LEFT JOIN ReturnsByProduct r ON r.ProductId = activity.ProductId
+LEFT JOIN Products p ON p.Id = activity.ProductId
+ORDER BY NetSales DESC, ProductName COLLATE NOCASE;";
+
+            string connectionString =
+                "Data Source=" + databaseManager.GetDatabasePath() +
+                ";Version=3;";
+
+            using (var connection = new SQLiteConnection(connectionString))
+            {
+                connection.Open();
+
+                using (var command = new SQLiteCommand(sql, connection))
+                {
+                    AddDateParameters(command, fromDate, toDate);
+                    command.Parameters.AddWithValue("@CategoryId", categoryId);
+
+                    using (var reader = command.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            result.Add(new CategorySalesReportRow
+                            {
+                                ProductId = Convert.ToInt32(reader["ProductId"]),
+                                ProductName = Convert.ToString(reader["ProductName"]),
+                                SoldQuantity = Convert.ToDouble(reader["SoldQuantity"]),
+                                SalesAmount = Convert.ToDouble(reader["SalesAmount"]),
+                                ReturnedQuantity = Convert.ToDouble(reader["ReturnedQuantity"]),
+                                ReturnsAmount = Convert.ToDouble(reader["ReturnsAmount"]),
+                                NetQuantity = Convert.ToDouble(reader["NetQuantity"]),
+                                NetSales = Convert.ToDouble(reader["NetSales"]),
+                                InvoiceCount = Convert.ToInt32(reader["InvoiceCount"])
+                            });
+                        }
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        public class CategorySalesReportRow
+        {
+            public int ProductId { get; set; }
+            public string ProductName { get; set; }
+            public double SoldQuantity { get; set; }
+            public double SalesAmount { get; set; }
+            public double ReturnedQuantity { get; set; }
+            public double ReturnsAmount { get; set; }
+            public double NetQuantity { get; set; }
+            public double NetSales { get; set; }
+            public int InvoiceCount { get; set; }
+        }
+
         // أداء الموظفين
         public List<SalesEmployeePerformance> GetEmployeePerformance(
             int userId,
