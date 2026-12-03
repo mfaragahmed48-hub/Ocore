@@ -159,6 +159,12 @@
                                 Click="PurchasesButton_Click"
                                 Visibility="Collapsed"/>
 
+                        <Button x:Name="BulkPurchaseButton"
+                                Content="🧾   فاتورة شراء جماعية"
+                                Margin="10,3"
+                                Padding="10"
+                                Visibility="Collapsed"/>
+
                         <Button x:Name="PurchaseInvoicesButton"
                                 Content="📋   سجل فواتير الشراء"
                                 Margin="10,3"
