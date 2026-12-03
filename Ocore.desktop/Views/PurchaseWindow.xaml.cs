@@ -69,7 +69,14 @@ namespace Ocore.desktop.Views
             bulkEntryMode = openInBulkMode;
 
             if (bulkEntryMode)
+            {
                 Title = "O CORE - فاتورة شراء جماعية";
+                BulkPurchaseOpenButton.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                BulkPurchaseOpenButton.Visibility = Visibility.Visible;
+            }
 
             InitializeZoom();
 
@@ -1245,6 +1252,21 @@ namespace Ocore.desktop.Views
             }
 
             UpdateTotal();
+        }
+
+        private void BulkPurchaseOpenButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (bulkEntryMode)
+                return;
+
+            var window = new PurchaseWindow(currentUserId, true)
+            {
+                Owner = this
+            };
+
+            window.ShowDialog();
         }
 
         private void BulkPasteButton_Click(object sender, RoutedEventArgs e)
