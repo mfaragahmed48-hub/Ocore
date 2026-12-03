@@ -465,6 +465,206 @@
                     </StackPanel>
                 </Border>
 
+                <!-- تقرير مبيعات صنف محدد -->
+                <Border Style="{StaticResource CardStyle}"
+                        Margin="6,0,6,12">
+                    <StackPanel>
+                        <TextBlock Text="تقرير مبيعات صنف محدد"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   Foreground="#1E293B"
+                                   Margin="0,0,0,5"/>
+                        <TextBlock Text="ابحث بالاسم أو الكود أو الباركود، ثم اختر الصنف لعرض مبيعاته وتكلفته وربحه خلال نفس الفترة المحددة أعلى الشاشة."
+                                   FontSize="11"
+                                   Foreground="#64748B"
+                                   Margin="0,0,0,12"
+                                   TextWrapping="Wrap"/>
+                        <WrapPanel VerticalAlignment="Center"
+                                   Margin="0,0,0,12">
+                            <TextBox x:Name="ProductSalesSearchTextBox"
+                                     Width="260"
+                                     Height="34"
+                                     Padding="8,5"
+                                     Margin="0,0,8,8"
+                                     VerticalContentAlignment="Center"
+                                     ToolTip="اسم الصنف أو الكود أو الباركود"/>
+                            <Button x:Name="SearchProductSalesButton"
+                                    Content="بحث عن الصنف"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Margin="0,0,8,8"
+/>
+                            <ComboBox x:Name="ProductSalesComboBox"
+                                      Width="320"
+                                      Height="34"
+                                      DisplayMemberPath="DisplayName"
+                                      SelectedValuePath="ProductId"
+                                      Margin="0,0,8,8"/>
+                            <Button x:Name="LoadProductSalesButton"
+                                    Content="عرض تقرير الصنف"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Margin="0,0,8,8"
+/>
+                        </WrapPanel>
+                        <Border Background="#F8FAFC"
+                                BorderBrush="#E2E8F0"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="12"
+                                Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock x:Name="ProductSalesReportTitleTextBlock"
+                                           Text="لم يتم اختيار صنف"
+                                           FontSize="15"
+                                           FontWeight="Bold"
+                                           Foreground="#1E293B"
+                                           Margin="0,0,0,10"/>
+                                <UniformGrid Columns="4">
+                                    <StackPanel Margin="5">
+                                        <TextBlock Text="صافي الكمية"
+                                                   FontSize="11"
+                                                   Foreground="#64748B"/>
+                                        <TextBlock x:Name="ProductNetQuantityTextBlock"
+                                                   Text="—"
+                                                   FontSize="17"
+                                                   FontWeight="Bold"
+                                                   Foreground="#1E293B"
+                                                   Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="5">
+                                        <TextBlock Text="عدد الفواتير"
+                                                   FontSize="11"
+                                                   Foreground="#64748B"/>
+                                        <TextBlock x:Name="ProductInvoiceCountTextBlock"
+                                                   Text="—"
+                                                   FontSize="17"
+                                                   FontWeight="Bold"
+                                                   Foreground="#1E293B"
+                                                   Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="5">
+                                        <TextBlock Text="صافي المبيعات"
+                                                   FontSize="11"
+                                                   Foreground="#64748B"/>
+                                        <TextBlock x:Name="ProductNetSalesTextBlock"
+                                                   Text="—"
+                                                   FontSize="17"
+                                                   FontWeight="Bold"
+                                                   Foreground="#2563EB"
+                                                   Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="5">
+                                        <TextBlock Text="التغير عن الفترة السابقة"
+                                                   FontSize="11"
+                                                   Foreground="#64748B"/>
+                                        <TextBlock x:Name="ProductSalesChangeTextBlock"
+                                                   Text="—"
+                                                   FontSize="17"
+                                                   FontWeight="Bold"
+                                                   Foreground="#1E293B"
+                                                   Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <Border Height="1" Background="#E2E8F0" Margin="0,10"/>
+                                <UniformGrid Columns="4">
+                                    <StackPanel Margin="5">
+                                        <TextBlock Text="المبيعات قبل المرتجعات"
+                                                   FontSize="11"
+                                                   Foreground="#64748B"/>
+                                        <TextBlock x:Name="ProductSalesAmountTextBlock"
+                                                   Text="—"
+                                                   FontSize="15"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#1E293B"
+                                                   Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="5">
+                                        <TextBlock Text="قيمة المرتجعات"
+                                                   FontSize="11"
+                                                   Foreground="#64748B"/>
+                                        <TextBlock x:Name="ProductReturnsAmountTextBlock"
+                                                   Text="—"
+                                                   FontSize="15"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#DC2626"
+                                                   Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="5">
+                                        <TextBlock Text="تكلفة المبيعات FIFO"
+                                                   FontSize="11"
+                                                   Foreground="#64748B"/>
+                                        <TextBlock x:Name="ProductSoldCostTextBlock"
+                                                   Text="—"
+                                                   FontSize="15"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#D97706"
+                                                   Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="5">
+                                        <TextBlock Text="تكلفة المرتجعات المعادة للمخزون"
+                                                   FontSize="11"
+                                                   Foreground="#64748B"/>
+                                        <TextBlock x:Name="ProductRestockedReturnCostTextBlock"
+                                                   Text="—"
+                                                   FontSize="15"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#1E293B"
+                                                   Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <Border Height="1" Background="#E2E8F0" Margin="0,10"/>
+                                <UniformGrid Columns="3">
+                                    <StackPanel Margin="5">
+                                        <TextBlock Text="صافي تكلفة البضاعة"
+                                                   FontSize="11"
+                                                   Foreground="#64748B"/>
+                                        <TextBlock x:Name="ProductNetCostTextBlock"
+                                                   Text="—"
+                                                   FontSize="16"
+                                                   FontWeight="Bold"
+                                                   Foreground="#D97706"
+                                                   Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="5">
+                                        <TextBlock Text="صافي الربح الإجمالي"
+                                                   FontSize="11"
+                                                   Foreground="#64748B"/>
+                                        <TextBlock x:Name="ProductGrossProfitTextBlock"
+                                                   Text="—"
+                                                   FontSize="18"
+                                                   FontWeight="Bold"
+                                                   Foreground="#15803D"
+                                                   Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="5">
+                                        <TextBlock Text="مقارنة صافي المبيعات بالفترة السابقة"
+                                                   FontSize="11"
+                                                   Foreground="#64748B"/>
+                                        <TextBlock x:Name="ProductPreviousSalesTextBlock"
+                                                   Text="—"
+                                                   FontSize="15"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#1E293B"
+                                                   Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <TextBlock x:Name="ProductSalesCostStatusTextBlock"
+                                           Text="اختر صنفًا ثم اضغط عرض تقرير الصنف."
+                                           FontSize="11"
+                                           Foreground="#64748B"
+                                           TextWrapping="Wrap"
+                                           Margin="5,10,5,0"/>
+                            </StackPanel>
+                        </Border>
+                        <DataGrid x:Name="ProductSalesDetailsDataGrid"
+                                  Style="{StaticResource DataGridStyle}"
+                                  Height="220"
+                                  MinWidth="900"
+                                  Visibility="Collapsed"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                  ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                    </StackPanel>
+                </Border>
+
                 <!-- أداء الموظفين -->
                 <Border Style="{StaticResource CardStyle}"
                         Margin="6,0,6,12">
