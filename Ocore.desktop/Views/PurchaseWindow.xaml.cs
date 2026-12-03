@@ -2506,7 +2506,7 @@ namespace Ocore.desktop.Views
                         item.UnitPrice == 0 &&
                         item.DiscountPercent == 0 &&
                         item.TaxPercent == 0 &&
-                        !item.IsTaxDeductible)
+                        item.IsTaxDeductible != true)
                     .ToList();
 
                 foreach (var emptyRow in emptyPlaceholderRows)
