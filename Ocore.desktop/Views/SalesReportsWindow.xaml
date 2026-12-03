@@ -379,6 +379,53 @@
                                     Style="{StaticResource PrimaryButton}"
                                     Click="LoadCategorySalesButton_Click"/>
                         </StackPanel>
+                        <Border Background="#F8FAFC"
+                                BorderBrush="#E2E8F0"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="12"
+                                Margin="0,0,0,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="4,0">
+                                    <TextBlock Text="صافي مبيعات التصنيف"
+                                               FontSize="11"
+                                               Foreground="#64748B"/>
+                                    <TextBlock x:Name="CategoryNetSalesTextBlock"
+                                               Text="—"
+                                               FontSize="18"
+                                               FontWeight="Bold"
+                                               Foreground="#1E293B"
+                                               Margin="0,4,0,0"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="4,0">
+                                    <TextBlock Text="صافي مبيعات جميع الأصناف"
+                                               FontSize="11"
+                                               Foreground="#64748B"/>
+                                    <TextBlock x:Name="TotalNetSalesTextBlock"
+                                               Text="—"
+                                               FontSize="18"
+                                               FontWeight="Bold"
+                                               Foreground="#1E293B"
+                                               Margin="0,4,0,0"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Margin="4,0">
+                                    <TextBlock Text="نسبة مساهمة التصنيف"
+                                               FontSize="11"
+                                               Foreground="#64748B"/>
+                                    <TextBlock x:Name="CategoryContributionTextBlock"
+                                               Text="—"
+                                               FontSize="20"
+                                               FontWeight="Bold"
+                                               Foreground="#15803D"
+                                               Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
                         <DataGrid x:Name="CategorySalesDataGrid"
                                   Style="{StaticResource DataGridStyle}"
                                   Height="280"
