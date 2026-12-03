@@ -489,6 +489,13 @@
                                 Margin="2,0"
                                 Click="RemoveInvoiceRowButton_Click"/>
 
+                        <Button x:Name="BulkInsertRowButton"
+                                Content="إضافة صف في المكان المحدد"
+                                Width="150"
+                                Style="{StaticResource SecondaryButton}"
+                                Margin="5,0,2,0"
+                                Visibility="Collapsed"/>
+
                         <Button x:Name="BulkPasteButton"
                                 Content="لصق من Excel"
                                 Width="100"
