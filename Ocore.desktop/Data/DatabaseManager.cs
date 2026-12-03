@@ -92,6 +92,7 @@ namespace Ocore.desktop.Data
                     !ColumnExists(
                         connection,
                         "SalesInvoices",
+    "SalesInvoiceDeliveries",
                         "CustomerId");
 
                 bool requiresCustomerAccountCustomerIdRepair =
