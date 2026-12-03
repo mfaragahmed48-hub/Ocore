@@ -22,6 +22,8 @@ namespace Ocore.desktop.Views
     {
         private readonly int currentUserId;
         private readonly bool bulkEntryMode;
+        private string lastBulkPasteShortcutText;
+        private DateTime lastBulkPasteShortcutUtc = DateTime.MinValue;
 
         private readonly SupplierService supplierService;
         private readonly ProductService productService;
@@ -1108,7 +1110,27 @@ namespace Ocore.desktop.Views
                 e.Key == Key.V)
             {
                 e.Handled = true;
+                if (e.IsRepeat) return;
+                string clipboardText = Clipboard.ContainsText() ? Clipboard.GetText() : "";
+                DateTime now = DateTime.UtcNow;
+                if (!string.IsNullOrEmpty(clipboardText) && string.Equals(clipboardText, lastBulkPasteShortcutText, StringComparison.Ordinal) && (now - lastBulkPasteShortcutUtc).TotalMilliseconds < 900) return;
+                lastBulkPasteShortcutText = clipboardText;
+                lastBulkPasteShortcutUtc = now;
                 PasteBulkRowsFromClipboard();
+                return;
+            }
+
+            if (e.Key == Key.Delete)
+            {
+                if (Keyboard.FocusedElement is TextBox || Keyboard.FocusedElement is ComboBox) return;
+                PurchaseInvoiceItem selectedItem = InvoiceItemsGrid.CurrentCell.Item as PurchaseInvoiceItem;
+                if (selectedItem == null) selectedItem = InvoiceItemsGrid.SelectedItem as PurchaseInvoiceItem;
+                if (selectedItem == null) return;
+                e.Handled = true;
+                packagePrices.Remove(selectedItem);
+                pendingInvoiceBarcodeLinks.Remove(selectedItem);
+                invoiceItems.Remove(selectedItem);
+                UpdateTotal();
             }
         }
 
@@ -1187,7 +1209,9 @@ namespace Ocore.desktop.Views
         private void PasteBulkProductNames(string[] names)
         {
             var errors = new List<string>();
+            var seenProductIds = new HashSet<int>(invoiceItems.Where(item => item != null && item.ProductId > 0).Select(item => item.ProductId));
             int added = 0;
+            int skippedDuplicates = 0;
 
             foreach (string rawName in names)
             {
@@ -1199,6 +1223,12 @@ namespace Ocore.desktop.Views
                 if (product == null)
                 {
                     errors.Add("اسم الصنف غير مسجل: " + name);
+                    continue;
+                }
+
+                if (!seenProductIds.Add(product.Id))
+                {
+                    skippedDuplicates++;
                     continue;
                 }
 
@@ -1230,6 +1260,7 @@ namespace Ocore.desktop.Views
             UpdateTotal();
 
             string summary = "تم ربط " + added + " صنف بنجاح.";
+            if (skippedDuplicates > 0) summary += "\nتم تجاهل " + skippedDuplicates + " صنف مكرر.";
             if (errors.Count > 0)
                 summary += "\n\nأصناف لم يتم العثور عليها:\n" +
                     string.Join("\n", errors.Take(15)) +
