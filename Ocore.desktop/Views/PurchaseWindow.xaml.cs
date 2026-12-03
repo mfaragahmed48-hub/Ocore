@@ -24,6 +24,7 @@ namespace Ocore.desktop.Views
         private readonly bool bulkEntryMode;
         private string lastBulkPasteShortcutText;
         private DateTime lastBulkPasteShortcutUtc = DateTime.MinValue;
+        private PurchaseInvoiceItem bulkInsertAnchorItem;
 
         private readonly SupplierService supplierService;
         private readonly ProductService productService;
@@ -121,6 +122,7 @@ namespace Ocore.desktop.Views
 
                 BulkPasteButton.Click += BulkPasteButton_Click;
                 BulkInsertRowButton.Click += BulkInsertRowButton_Click;
+                BulkInsertRowButton.PreviewMouseLeftButtonDown += BulkInsertRowButton_PreviewMouseLeftButtonDown;
                 BulkImportExcelButton.Click += ImportBulkExcelButton_Click;
                 BulkExportExcelButton.Click += BulkExportExcelButton_Click;
                 InvoiceItemsGrid.PreviewKeyDown += InvoiceItemsGrid_BulkPreviewKeyDown;
@@ -1136,17 +1138,46 @@ namespace Ocore.desktop.Views
             }
         }
 
-        private void BulkInsertRowButton_Click(object sender, RoutedEventArgs e)
+        private void BulkInsertRowButton_PreviewMouseLeftButtonDown(
+            object sender,
+            System.Windows.Input.MouseButtonEventArgs e)
         {
             if (!bulkEntryMode)
                 return;
 
-            // احفظ موضع الصف المحدد قبل إنهاء أي عملية تحرير جارية.
+            // التقط الصف قبل أن ينقل الضغط على الزر التركيز بعيدًا عن الجدول.
             PurchaseInvoiceItem anchorItem =
                 InvoiceItemsGrid.CurrentCell.Item as PurchaseInvoiceItem;
 
             if (anchorItem == null)
                 anchorItem = InvoiceItemsGrid.SelectedItem as PurchaseInvoiceItem;
+
+            if (anchorItem == null && InvoiceItemsGrid.SelectedCells.Count > 0)
+                anchorItem = InvoiceItemsGrid.SelectedCells[0].Item as PurchaseInvoiceItem;
+
+            bulkInsertAnchorItem =
+                anchorItem != null && invoiceItems.Contains(anchorItem)
+                    ? anchorItem
+                    : null;
+        }
+
+        private void BulkInsertRowButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!bulkEntryMode)
+                return;
+
+            // استخدم الصف الذي التقطناه قبل انتقال التركيز إلى الزر.
+            PurchaseInvoiceItem anchorItem = bulkInsertAnchorItem;
+            bulkInsertAnchorItem = null;
+
+            if (anchorItem == null || !invoiceItems.Contains(anchorItem))
+            {
+                anchorItem =
+                    InvoiceItemsGrid.CurrentCell.Item as PurchaseInvoiceItem;
+
+                if (anchorItem == null || !invoiceItems.Contains(anchorItem))
+                    anchorItem = InvoiceItemsGrid.SelectedItem as PurchaseInvoiceItem;
+            }
 
             InvoiceItemsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
             InvoiceItemsGrid.CommitEdit(DataGridEditingUnit.Row, true);
