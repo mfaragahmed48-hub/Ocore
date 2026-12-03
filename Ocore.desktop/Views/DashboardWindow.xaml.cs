@@ -99,6 +99,12 @@ namespace Ocore.desktop.Views
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
+            BulkPurchaseButton.Visibility =
+                permissionService.HasPermission(
+                currentUserId, "Purchases.View")
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
             PurchaseInvoicesButton.Visibility =
                 permissionService.HasPermission(
                 currentUserId, "Purchases.View")
@@ -1571,6 +1577,25 @@ namespace Ocore.desktop.Views
             }
 
             var window = new PurchaseWindow(currentUserId);
+
+            OpenIndependentWindow(window);
+        }
+
+        private void BulkPurchaseButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (!permissionService.HasPermission(
+                currentUserId,
+                "Purchases.View"))
+            {
+                MessageBox.Show(
+                    "ليس لديك صلاحية الدخول إلى شاشة المشتريات.");
+
+                return;
+            }
+
+            var window = new PurchaseWindow(currentUserId, true);
 
             OpenIndependentWindow(window);
         }
