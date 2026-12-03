@@ -1334,10 +1334,8 @@ namespace Ocore.desktop.Views
 
         private void PasteBulkProductNames(string[] names)
         {
-            var errors = new List<string>();
-            var seenProductIds = new HashSet<int>(invoiceItems.Where(item => item != null && item.ProductId > 0).Select(item => item.ProductId));
             int added = 0;
-            int skippedDuplicates = 0;
+            var unknownNames = new List<string>();
 
             foreach (string rawName in names)
             {
@@ -1346,55 +1344,48 @@ namespace Ocore.desktop.Views
                     continue;
 
                 Product product = FindProductForInvoiceEntry(name, false);
-                if (product == null)
+                var item = new PurchaseInvoiceItem
                 {
-                    errors.Add("اسم الصنف غير مسجل: " + name);
-                    continue;
+                    Quantity = 1,
+                    FreeQuantity = 0,
+                    DiscountPercent = 0,
+                    TaxPercent = 0,
+                    IsTaxDeductible = false,
+                    BarcodeInput = "",
+                    BatchNumber = "",
+                    Notes = ""
+                };
+
+                if (product != null)
+                {
+                    ApplyProductToInvoiceItem(item, product);
+                    packagePrices[item] = product.PurchasePrice;
+                }
+                else
+                {
+                    item.ItemName = name;
+                    item.ProductCode = "";
+                    item.ProductId = 0;
+                    item.IsUnregistered = true;
+                    unknownNames.Add(name);
                 }
 
-                if (!seenProductIds.Add(product.Id))
-                {
-                    skippedDuplicates++;
-                    continue;
-                }
-
-                PurchaseInvoiceItem item = invoiceItems.FirstOrDefault(
-                    existing => existing != null && existing.ProductId <= 0);
-
-                if (item == null)
-                {
-                    item = new PurchaseInvoiceItem
-                    {
-                        Quantity = 1,
-                        FreeQuantity = 0,
-                        DiscountPercent = 0,
-                        TaxPercent = 0,
-                        IsTaxDeductible = false,
-                        BarcodeInput = "",
-                        BatchNumber = "",
-                        Notes = ""
-                    };
-                    invoiceItems.Add(item);
-                }
-
-                ApplyProductToInvoiceItem(item, product);
-                packagePrices[item] = product.PurchasePrice;
+                invoiceItems.Add(item);
                 added++;
             }
 
             RefreshInvoiceGrid();
             UpdateTotal();
 
-            string summary = "تم ربط " + added + " صنف بنجاح.";
-            if (skippedDuplicates > 0) summary += "\nتم تجاهل " + skippedDuplicates + " صنف مكرر.";
-            if (errors.Count > 0)
-                summary += "\n\nأصناف لم يتم العثور عليها:\n" +
-                    string.Join("\n", errors.Take(15)) +
-                    (errors.Count > 15 ? "\n... وباقي " + (errors.Count - 15) + " أصناف." : "");
+            string summary = "تم إدراج " + added + " صف مع الحفاظ على ترتيب اللصق.";
+            if (unknownNames.Count > 0)
+                summary += "\n\nأصناف غير مسجلة (تحتاج إلى تصحيح أو حذف يدوي):\n" +
+                    string.Join("\n", unknownNames.Take(15)) +
+                    (unknownNames.Count > 15 ? "\n... وباقي " + (unknownNames.Count - 15) + " أصناف." : "");
 
             MessageBox.Show(summary, "لصق أسماء الأصناف",
                 MessageBoxButton.OK,
-                errors.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+                unknownNames.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
         }
 
         private void PasteBulkCells(string[][] pastedRows, string[] sourceHeaders = null)
@@ -1456,6 +1447,8 @@ namespace Ocore.desktop.Views
 
                 string[] cells = pastedRows[rowOffset];
                 Product matchedProduct = null;
+                bool productIdentityWasPasted = false;
+                bool unregisteredIdentityWasPasted = false;
 
                 for (int colOffset = 0; colOffset < cells.Length; colOffset++)
                 {
@@ -1490,19 +1483,33 @@ namespace Ocore.desktop.Views
 
                     if (header == NormalizeBulkHeader("كود الصنف"))
                     {
+                        productIdentityWasPasted = true;
                         matchedProduct = FindProductForInvoiceEntry(value, true);
                         if (matchedProduct == null)
+                        {
+                            item.ProductCode = value;
+                            unregisteredIdentityWasPasted = true;
                             errors.Add("الصف " + (targetRow + 1) + ": كود الصنف غير مسجل: " + value);
+                        }
                         else
+                        {
                             ApplyProductToInvoiceItem(item, matchedProduct);
+                        }
                     }
                     else if (header == NormalizeBulkHeader("اسم الصنف"))
                     {
+                        productIdentityWasPasted = true;
                         matchedProduct = FindProductForInvoiceEntry(value, false);
                         if (matchedProduct == null)
+                        {
+                            item.ItemName = value;
+                            unregisteredIdentityWasPasted = true;
                             errors.Add("الصف " + (targetRow + 1) + ": اسم الصنف غير مسجل: " + value);
+                        }
                         else
+                        {
                             ApplyProductToInvoiceItem(item, matchedProduct);
+                        }
                     }
                     else if (header == NormalizeBulkHeader("رقم التشغيلة"))
                         item.BatchNumber = value;
@@ -1568,7 +1575,16 @@ namespace Ocore.desktop.Views
                 }
 
                 if (matchedProduct != null)
+                {
                     packagePrices[item] = matchedProduct.PurchasePrice;
+                    item.IsUnregistered = false;
+                }
+                else if (productIdentityWasPasted && unregisteredIdentityWasPasted)
+                {
+                    item.ProductId = 0;
+                    item.IsUnregistered = true;
+                    packagePrices.Remove(item);
+                }
 
                 changed++;
             }
@@ -1766,13 +1782,19 @@ namespace Ocore.desktop.Views
 
                 if (product == null)
                 {
+                    item.ProductId = 0;
+                    item.ProductCode = code;
+                    item.ItemName = !string.IsNullOrWhiteSpace(name) ? name : code;
+                    item.IsUnregistered = true;
                     errors.Add("الصف " + (lineIndex + 1) +
-                        ": الصنف غير مسجل أو لم يتم العثور عليه (الكود: " +
+                        ": الصنف غير المسجل (الكود: " +
                         code + "، الاسم: " + name + ").");
-                    continue;
+                }
+                else
+                {
+                    ApplyProductToInvoiceItem(item, product);
                 }
 
-                ApplyProductToInvoiceItem(item, product);
                 item.BatchNumber = GetBulkCell(cells, 2).Trim();
                 item.BarcodeInput = GetBulkCell(cells, 3).Trim();
 
@@ -1810,15 +1832,22 @@ namespace Ocore.desktop.Views
                 string unit = GetBulkCell(cells, 7).Trim();
                 if (!string.IsNullOrWhiteSpace(unit))
                 {
-                    if (!item.AvailableUnits.Any(x =>
-                        string.Equals(x, unit, StringComparison.CurrentCultureIgnoreCase)))
+                    if (item.IsUnregistered)
                     {
-                        errors.Add("الصف " + (lineIndex + 1) +
-                            ": الوحدة لا تطابق وحدات الصنف المسجل (" + unit + ").");
-                        continue;
+                        item.UnitName = unit;
                     }
-                    item.UnitName = item.AvailableUnits.First(x =>
-                        string.Equals(x, unit, StringComparison.CurrentCultureIgnoreCase));
+                    else
+                    {
+                        if (!item.AvailableUnits.Any(x =>
+                            string.Equals(x, unit, StringComparison.CurrentCultureIgnoreCase)))
+                        {
+                            errors.Add("الصف " + (lineIndex + 1) +
+                                ": الوحدة لا تطابق وحدات الصنف المسجل (" + unit + ").");
+                            continue;
+                        }
+                        item.UnitName = item.AvailableUnits.First(x =>
+                            string.Equals(x, unit, StringComparison.CurrentCultureIgnoreCase));
+                    }
                 }
 
                 if (!TryReadBulkNumber(GetBulkCell(cells, 8), item.UnitPrice, out number) || number < 0)
@@ -1849,7 +1878,8 @@ namespace Ocore.desktop.Views
                 item.Notes = GetBulkCell(cells, 12).Trim();
 
                 invoiceItems.Add(item);
-                packagePrices[item] = product.PurchasePrice;
+                if (product != null)
+                    packagePrices[item] = product.PurchasePrice;
                 added++;
             }
 
@@ -2013,6 +2043,7 @@ namespace Ocore.desktop.Views
             if (string.IsNullOrWhiteSpace(search))
             {
                 item.ProductId = 0;
+                item.IsUnregistered = false;
                 item.DrugCatalogId = null;
                 item.UnitName = "";
                 item.PackageUnitName = "";
@@ -2031,6 +2062,11 @@ namespace Ocore.desktop.Views
             if (product == null)
             {
                 item.ProductId = 0;
+                item.IsUnregistered = true;
+                if (searchByCode)
+                    item.ProductCode = search;
+                else
+                    item.ItemName = search;
                 item.DrugCatalogId = null;
                 item.UnitName = "";
                 item.PackageUnitName = "";
@@ -2056,6 +2092,7 @@ namespace Ocore.desktop.Views
                 return;
 
             item.ProductId = product.Id;
+            item.IsUnregistered = false;
             item.DrugCatalogId = product.DrugCatalogId;
             item.ProductCode = product.ProductCode ?? "";
             item.ItemName = product.Name ?? "";
