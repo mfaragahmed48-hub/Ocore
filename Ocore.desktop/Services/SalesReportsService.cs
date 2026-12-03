@@ -587,6 +587,422 @@ ORDER BY
             return result;
         }
 
+
+        // البحث عن الأصناف لاختيار صنف التقرير بالاسم أو الكود أو الباركود.
+        public List<ProductSalesReportLookup> SearchProductsForSalesReport(
+            int userId,
+            string searchText)
+        {
+            ValidateReportPermission(userId);
+
+            var result = new List<ProductSalesReportLookup>();
+            string pattern = "%" + (searchText ?? string.Empty).Trim() + "%";
+            const string sql = @"
+SELECT
+    p.Id,
+    p.ProductCode,
+    p.Name,
+    p.UnitName,
+    p.SmallUnitName,
+    p.UnitsPerPackage,
+    COALESCE((
+        SELECT GROUP_CONCAT(pb.Barcode, ' / ')
+        FROM ProductBarcodes pb
+        WHERE pb.ProductId = p.Id
+    ), '') AS Barcodes
+FROM Products p
+WHERE
+    @Search = '%%'
+    OR p.Name LIKE @Search
+    OR p.ProductCode LIKE @Search
+    OR EXISTS (
+        SELECT 1 FROM ProductBarcodes pb
+        WHERE pb.ProductId = p.Id
+          AND pb.Barcode LIKE @Search
+    )
+ORDER BY p.Name COLLATE NOCASE
+LIMIT 100;";
+
+            string connectionString =
+                "Data Source=" + databaseManager.GetDatabasePath() +
+                ";Version=3;";
+
+            using (var connection = new SQLiteConnection(connectionString))
+            {
+                connection.Open();
+                using (var command = new SQLiteCommand(sql, connection))
+                {
+                    command.Parameters.AddWithValue("@Search", pattern);
+                    using (var reader = command.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            result.Add(new ProductSalesReportLookup
+                            {
+                                ProductId = Convert.ToInt32(reader["Id"]),
+                                ProductCode = Convert.ToString(reader["ProductCode"]),
+                                ProductName = Convert.ToString(reader["Name"]),
+                                UnitName = Convert.ToString(reader["UnitName"]),
+                                SmallUnitName = Convert.ToString(reader["SmallUnitName"]),
+                                UnitsPerPackage = Math.Max(1, Convert.ToInt32(reader["UnitsPerPackage"])),
+                                Barcodes = Convert.ToString(reader["Barcodes"])
+                            });
+                        }
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        // تقرير حركة صنف واحد. التكلفة مأخوذة من تخصيصات FIFO الفعلية،
+        // وتُعكس تكلفة المرتجع فقط إذا أعيدت كميته إلى المخزون.
+        public ProductSalesReport GetProductSalesReport(
+            int userId,
+            DateTime fromDate,
+            DateTime toDate,
+            int productId)
+        {
+            ValidateReportPermission(userId);
+            ValidateDates(fromDate, toDate);
+            if (productId <= 0)
+                throw new ArgumentOutOfRangeException("productId");
+
+            var result = new ProductSalesReport
+            {
+                ProductId = productId,
+                FromDate = fromDate.Date,
+                ToDate = toDate.Date
+            };
+
+            string connectionString =
+                "Data Source=" + databaseManager.GetDatabasePath() +
+                ";Version=3;";
+
+            using (var connection = new SQLiteConnection(connectionString))
+            {
+                connection.Open();
+
+                const string productSql = @"
+SELECT Id, ProductCode, Name, UnitName, SmallUnitName, UnitsPerPackage
+FROM Products
+WHERE Id = @ProductId
+LIMIT 1;";
+
+                using (var command = new SQLiteCommand(productSql, connection))
+                {
+                    command.Parameters.AddWithValue("@ProductId", productId);
+                    using (var reader = command.ExecuteReader())
+                    {
+                        if (!reader.Read())
+                            throw new ArgumentException("الصنف المحدد غير موجود.");
+
+                        result.ProductCode = Convert.ToString(reader["ProductCode"]);
+                        result.ProductName = Convert.ToString(reader["Name"]);
+                        result.UnitName = Convert.ToString(reader["UnitName"]);
+                        result.SmallUnitName = Convert.ToString(reader["SmallUnitName"]);
+                        result.UnitsPerPackage = Math.Max(1, Convert.ToInt32(reader["UnitsPerPackage"]));
+                    }
+                }
+
+                const string activitySql = @"
+WITH Sales AS
+(
+    SELECT
+        si.Id,
+        si.InvoiceId,
+        COALESCE(si.PackageQuantity, 0) AS PackageQuantity,
+        COALESCE(si.Quantity, 0) AS EnteredQuantity,
+        COALESCE(si.UnitName, '') AS UnitName,
+        CASE
+            WHEN LOWER(COALESCE(si.TaxStatus, 'Legacy')) = 'calculated'
+            THEN COALESCE(si.TaxableAmount, 0)
+               + COALESCE(si.VatAmount, 0)
+               + COALESCE(si.ScheduleTaxAmount, 0)
+            ELSE COALESCE(si.Total, 0) - COALESCE(si.DiscountAmount, 0)
+        END AS NetValue
+    FROM SalesInvoiceItems si
+    INNER JOIN SalesInvoices inv ON inv.Id = si.InvoiceId
+    WHERE si.ProductId = @ProductId
+      AND inv.Status = 'Completed'
+      AND inv.CreatedAt >= @FromDate
+      AND inv.CreatedAt < @ToDate
+),
+Returns AS
+(
+    SELECT
+        sri.Id,
+        COALESCE(sri.PackageQuantity, 0) AS PackageQuantity,
+        COALESCE(sri.ReturnUnitQuantity, 0) AS EnteredQuantity,
+        COALESCE(sri.ReturnUnitName, '') AS UnitName,
+        CASE
+            WHEN LOWER(COALESCE(sri.TaxStatus, 'Legacy')) = 'calculated'
+            THEN COALESCE(sri.TaxableAmount, 0)
+               + COALESCE(sri.VatAmount, 0)
+               + COALESCE(sri.ScheduleTaxAmount, 0)
+            ELSE COALESCE(sri.Total, 0) - COALESCE(sri.DiscountAmount, 0)
+        END AS NetValue
+    FROM SalesReturnItems sri
+    INNER JOIN SalesReturns sr ON sr.Id = sri.ReturnId
+    WHERE sri.ProductId = @ProductId
+      AND sr.Status = 'Completed'
+      AND sr.CreatedAt >= @FromDate
+      AND sr.CreatedAt < @ToDate
+)
+SELECT
+    (SELECT COALESCE(SUM(PackageQuantity), 0) FROM Sales) AS SoldPackageQuantity,
+    (SELECT COALESCE(SUM(CASE WHEN UnitName = @UnitName THEN EnteredQuantity ELSE 0 END), 0) FROM Sales) AS SoldPQuantity,
+    (SELECT COALESCE(SUM(CASE WHEN UnitName = @SmallUnitName THEN EnteredQuantity ELSE 0 END), 0) FROM Sales) AS SoldUQuantity,
+    (SELECT COALESCE(SUM(NetValue), 0) FROM Sales) AS SalesAmount,
+    (SELECT COUNT(DISTINCT InvoiceId) FROM Sales) AS InvoiceCount,
+    (SELECT COALESCE(SUM(PackageQuantity), 0) FROM Returns) AS ReturnedPackageQuantity,
+    (SELECT COALESCE(SUM(CASE WHEN UnitName = @UnitName THEN EnteredQuantity ELSE 0 END), 0) FROM Returns) AS ReturnedPQuantity,
+    (SELECT COALESCE(SUM(CASE WHEN UnitName = @SmallUnitName THEN EnteredQuantity ELSE 0 END), 0) FROM Returns) AS ReturnedUQuantity,
+    (SELECT COALESCE(SUM(NetValue), 0) FROM Returns) AS ReturnsAmount;";
+
+                using (var command = new SQLiteCommand(activitySql, connection))
+                {
+                    AddDateParameters(command, fromDate, toDate);
+                    command.Parameters.AddWithValue("@ProductId", productId);
+                    command.Parameters.AddWithValue("@UnitName", result.UnitName ?? string.Empty);
+                    command.Parameters.AddWithValue("@SmallUnitName", result.SmallUnitName ?? string.Empty);
+
+                    using (var reader = command.ExecuteReader())
+                    {
+                        if (reader.Read())
+                        {
+                            result.SoldPackageQuantity = Convert.ToDouble(reader["SoldPackageQuantity"]);
+                            result.SoldPQuantity = Convert.ToDouble(reader["SoldPQuantity"]);
+                            result.SoldUQuantity = Convert.ToDouble(reader["SoldUQuantity"]);
+                            result.SalesAmount = Convert.ToDouble(reader["SalesAmount"]);
+                            result.InvoiceCount = Convert.ToInt32(reader["InvoiceCount"]);
+                            result.ReturnedPackageQuantity = Convert.ToDouble(reader["ReturnedPackageQuantity"]);
+                            result.ReturnedPQuantity = Convert.ToDouble(reader["ReturnedPQuantity"]);
+                            result.ReturnedUQuantity = Convert.ToDouble(reader["ReturnedUQuantity"]);
+                            result.ReturnsAmount = Convert.ToDouble(reader["ReturnsAmount"]);
+                        }
+                    }
+                }
+
+                const string costSql = @"
+SELECT
+    COALESCE((
+        SELECT SUM(sca.Quantity * sca.UnitCost)
+        FROM SalesInvoiceBatchAllocations a
+        INNER JOIN SalesInvoiceItems si ON si.Id = a.InvoiceItemId
+        INNER JOIN SalesInvoices inv ON inv.Id = si.InvoiceId
+        INNER JOIN SalesInvoiceCostAllocations sca
+            ON sca.InvoiceBatchAllocationId = a.Id
+        WHERE si.ProductId = @ProductId
+          AND inv.Status = 'Completed'
+          AND inv.CreatedAt >= @FromDate
+          AND inv.CreatedAt < @ToDate
+    ), 0) AS SoldCost,
+    COALESCE((
+        SELECT SUM(rca.Quantity * rca.UnitCost)
+        FROM SalesReturnBatchAllocations a
+        INNER JOIN SalesReturnItems sri ON sri.Id = a.ReturnItemId
+        INNER JOIN SalesReturns sr ON sr.Id = sri.ReturnId
+        INNER JOIN SalesReturnCostAllocations rca
+            ON rca.ReturnBatchAllocationId = a.Id
+           AND rca.Restocked = 1
+        WHERE sri.ProductId = @ProductId
+          AND sr.Status = 'Completed'
+          AND sr.CreatedAt >= @FromDate
+          AND sr.CreatedAt < @ToDate
+          AND a.Restocked = 1
+    ), 0) AS RestockedReturnCost;";
+
+                using (var command = new SQLiteCommand(costSql, connection))
+                {
+                    AddDateParameters(command, fromDate, toDate);
+                    command.Parameters.AddWithValue("@ProductId", productId);
+                    using (var reader = command.ExecuteReader())
+                    {
+                        if (reader.Read())
+                        {
+                            result.SoldCost = Convert.ToDouble(reader["SoldCost"]);
+                            result.RestockedReturnCost = Convert.ToDouble(reader["RestockedReturnCost"]);
+                        }
+                    }
+                }
+
+                const string completenessSql = @"
+SELECT
+    (
+        SELECT COUNT(*)
+        FROM SalesInvoiceItems si
+        INNER JOIN SalesInvoices inv ON inv.Id = si.InvoiceId
+        LEFT JOIN InventoryProductTracking ipt ON ipt.ProductId = si.ProductId
+        WHERE si.ProductId = @ProductId
+          AND inv.Status = 'Completed'
+          AND inv.CreatedAt >= @FromDate
+          AND inv.CreatedAt < @ToDate
+          AND (
+              si.PackageQuantity <= 0
+              OR ipt.ProductId IS NULL
+              OR ABS(si.PackageQuantity - COALESCE((
+                  SELECT SUM(a.Quantity)
+                  FROM SalesInvoiceBatchAllocations a
+                  WHERE a.InvoiceItemId = si.Id
+              ), 0)) > 0.000001
+              OR EXISTS (
+                  SELECT 1
+                  FROM SalesInvoiceBatchAllocations a
+                  WHERE a.InvoiceItemId = si.Id
+                    AND ABS(a.Quantity - COALESCE((
+                        SELECT SUM(sca.Quantity)
+                        FROM SalesInvoiceCostAllocations sca
+                        WHERE sca.InvoiceBatchAllocationId = a.Id
+                    ), 0)) > 0.000001
+              )
+          )
+    )
+    +
+    (
+        SELECT COUNT(*)
+        FROM SalesReturnItems sri
+        INNER JOIN SalesReturns sr ON sr.Id = sri.ReturnId
+        LEFT JOIN InventoryProductTracking ipt ON ipt.ProductId = sri.ProductId
+        WHERE sri.ProductId = @ProductId
+          AND sr.Status = 'Completed'
+          AND sr.CreatedAt >= @FromDate
+          AND sr.CreatedAt < @ToDate
+          AND (
+              sri.PackageQuantity <= 0
+              OR ipt.ProductId IS NULL
+              OR ABS(sri.PackageQuantity - COALESCE((
+                  SELECT SUM(a.Quantity)
+                  FROM SalesReturnBatchAllocations a
+                  WHERE a.ReturnItemId = sri.Id
+              ), 0)) > 0.000001
+              OR EXISTS (
+                  SELECT 1
+                  FROM SalesReturnBatchAllocations a
+                  WHERE a.ReturnItemId = sri.Id
+                    AND ABS(a.Quantity - COALESCE((
+                        SELECT SUM(rca.Quantity)
+                        FROM SalesReturnCostAllocations rca
+                        WHERE rca.ReturnBatchAllocationId = a.Id
+                    ), 0)) > 0.000001
+              )
+          )
+    );";
+
+                using (var command = new SQLiteCommand(completenessSql, connection))
+                {
+                    AddDateParameters(command, fromDate, toDate);
+                    command.Parameters.AddWithValue("@ProductId", productId);
+                    result.IncompleteCostRows = Convert.ToInt32(command.ExecuteScalar());
+                }
+
+                // مقارنة نفس عدد الأيام السابقة مباشرةً.
+                DateTime periodDaysStart = fromDate.Date.AddDays(-(toDate.Date - fromDate.Date).TotalDays + -1);
+                DateTime periodDaysEnd = fromDate.Date.AddDays(-1);
+                const string comparisonSql = @"
+SELECT
+    COALESCE((
+        SELECT SUM(CASE
+            WHEN LOWER(COALESCE(si.TaxStatus, 'Legacy')) = 'calculated'
+            THEN COALESCE(si.TaxableAmount, 0) + COALESCE(si.VatAmount, 0) + COALESCE(si.ScheduleTaxAmount, 0)
+            ELSE COALESCE(si.Total, 0) - COALESCE(si.DiscountAmount, 0)
+        END)
+        FROM SalesInvoiceItems si
+        INNER JOIN SalesInvoices inv ON inv.Id = si.InvoiceId
+        WHERE si.ProductId = @ProductId AND inv.Status = 'Completed'
+          AND inv.CreatedAt >= @PreviousFrom AND inv.CreatedAt < @PreviousTo
+    ), 0)
+    -
+    COALESCE((
+        SELECT SUM(CASE
+            WHEN LOWER(COALESCE(sri.TaxStatus, 'Legacy')) = 'calculated'
+            THEN COALESCE(sri.TaxableAmount, 0) + COALESCE(sri.VatAmount, 0) + COALESCE(sri.ScheduleTaxAmount, 0)
+            ELSE COALESCE(sri.Total, 0) - COALESCE(sri.DiscountAmount, 0)
+        END)
+        FROM SalesReturnItems sri
+        INNER JOIN SalesReturns sr ON sr.Id = sri.ReturnId
+        WHERE sri.ProductId = @ProductId AND sr.Status = 'Completed'
+          AND sr.CreatedAt >= @PreviousFrom AND sr.CreatedAt < @PreviousTo
+    ), 0) AS PreviousNetSales;";
+
+                using (var command = new SQLiteCommand(comparisonSql, connection))
+                {
+                    command.Parameters.AddWithValue("@ProductId", productId);
+                    command.Parameters.AddWithValue("@PreviousFrom", periodDaysStart.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+                    command.Parameters.AddWithValue("@PreviousTo", periodDaysEnd.AddDays(1).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+                    result.PreviousNetSales = Convert.ToDouble(command.ExecuteScalar());
+                }
+            }
+
+            result.NetPackageQuantity = result.SoldPackageQuantity - result.ReturnedPackageQuantity;
+            result.NetPQuantity = result.SoldPQuantity - result.ReturnedPQuantity;
+            result.NetUQuantity = result.SoldUQuantity - result.ReturnedUQuantity;
+            result.NetSales = result.SalesAmount - result.ReturnsAmount;
+            result.NetCost = result.SoldCost - result.RestockedReturnCost;
+            result.IsCostComplete = result.IncompleteCostRows == 0;
+            result.GrossProfit = result.IsCostComplete
+                ? Math.Round(result.NetSales - result.NetCost, 2, MidpointRounding.AwayFromZero)
+                : 0;
+            result.SalesChangePercentage = Math.Abs(result.PreviousNetSales) > 0.000001
+                ? Math.Round(((result.NetSales - result.PreviousNetSales) / Math.Abs(result.PreviousNetSales)) * 100.0, 2, MidpointRounding.AwayFromZero)
+                : (result.NetSales > 0 ? 100.0 : 0.0);
+
+            return result;
+        }
+
+        public class ProductSalesReportLookup
+        {
+            public int ProductId { get; set; }
+            public string ProductCode { get; set; }
+            public string ProductName { get; set; }
+            public string UnitName { get; set; }
+            public string SmallUnitName { get; set; }
+            public int UnitsPerPackage { get; set; }
+            public string Barcodes { get; set; }
+            public string DisplayName
+            {
+                get
+                {
+                    return string.IsNullOrWhiteSpace(ProductCode)
+                        ? ProductName
+                        : ProductName + " (" + ProductCode + ")";
+                }
+            }
+        }
+
+        public class ProductSalesReport
+        {
+            public int ProductId { get; set; }
+            public string ProductCode { get; set; }
+            public string ProductName { get; set; }
+            public string UnitName { get; set; }
+            public string SmallUnitName { get; set; }
+            public int UnitsPerPackage { get; set; }
+            public DateTime FromDate { get; set; }
+            public DateTime ToDate { get; set; }
+            public double SoldPackageQuantity { get; set; }
+            public double SoldPQuantity { get; set; }
+            public double SoldUQuantity { get; set; }
+            public double ReturnedPackageQuantity { get; set; }
+            public double ReturnedPQuantity { get; set; }
+            public double ReturnedUQuantity { get; set; }
+            public double NetPackageQuantity { get; set; }
+            public double NetPQuantity { get; set; }
+            public double NetUQuantity { get; set; }
+            public double SalesAmount { get; set; }
+            public double ReturnsAmount { get; set; }
+            public double NetSales { get; set; }
+            public int InvoiceCount { get; set; }
+            public double SoldCost { get; set; }
+            public double RestockedReturnCost { get; set; }
+            public double NetCost { get; set; }
+            public double GrossProfit { get; set; }
+            public double PreviousNetSales { get; set; }
+            public double SalesChangePercentage { get; set; }
+            public int IncompleteCostRows { get; set; }
+            public bool IsCostComplete { get; set; }
+        }
+
         // التصنيفات النشطة بنفس مصدر صفحة إضافة صنف.
         public List<KeyValuePair<int, string>> GetCategoriesForSalesReport(
             int userId)
