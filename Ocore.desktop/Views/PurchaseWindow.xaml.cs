@@ -101,7 +101,7 @@ namespace Ocore.desktop.Views
                 BulkCopyHintTextBlock.Visibility = Visibility.Visible;
 
                 BulkPasteButton.Click += BulkPasteButton_Click;
-                BulkImportExcelButton.Click += BulkImportExcelButton_Click;
+                BulkImportExcelButton.Click += ImportBulkExcelButton_Click;
                 BulkExportExcelButton.Click += BulkExportExcelButton_Click;
                 InvoiceItemsGrid.PreviewKeyDown += InvoiceItemsGrid_BulkPreviewKeyDown;
                 InvoiceItemsGrid.ClipboardCopyMode = DataGridClipboardCopyMode.ExcludeHeader;
