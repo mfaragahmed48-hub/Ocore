@@ -2171,42 +2171,6 @@ ORDER BY Name;";
                                     "الصنف غير موجود.");
                         }
 
-                        using (var command = new SQLiteCommand(
-                            @"SELECT
-                                (SELECT COUNT(*) FROM Batches
-                                 WHERE ProductId = @Id) +
-                                (SELECT COUNT(*) FROM SalesInvoiceItems
-                                 WHERE ProductId = @Id) +
-                                (SELECT COUNT(*) FROM PurchaseInvoiceItems
-                                 WHERE ProductId = @Id) +
-                                (SELECT COUNT(*) FROM SalesReturnItems
-                                 WHERE ProductId = @Id) +
-                                (SELECT COUNT(*) FROM PurchaseReturnItems
-                                 WHERE ProductId = @Id) +
-                                (SELECT COUNT(*) FROM InventoryCostLayers
-                                 WHERE ProductId = @Id) +
-                                (SELECT COUNT(*) FROM InventoryCostLayerMovements
-                                 WHERE ProductId = @Id) +
-                                (SELECT COUNT(*) FROM InventoryCountItems
-                                 WHERE ProductId = @Id) +
-                                (SELECT COUNT(*) FROM InventoryCountPendingMovements
-                                 WHERE ProductId = @Id) +
-                                (SELECT COUNT(*) FROM InventoryProductTracking
-                                 WHERE ProductId = @Id) +
-                                (SELECT COUNT(*) FROM InventoryProductTrackingHistory
-                                 WHERE ProductId = @Id);",
-                            connection, transaction))
-                        {
-                            command.Parameters.AddWithValue("@Id", productId);
-
-                            if (Convert.ToInt32(command.ExecuteScalar()) > 0)
-                            {
-                                throw new InvalidOperationException(
-                                    "لا يمكن حذف هذا الصنف نهائيًا لوجود سجلات مخزون أو " +
-                                    "تكلفة أو جرد أو فواتير مرتبطة به. يمكنك أرشفته بدلًا من ذلك.");
-                            }
-                        }
-
                         // فحص جميع علاقات المفتاح الخارجي الفعلية قبل الحذف.
                         // هذا الفحص ديناميكي ويشمل أي جداول تُضاف مستقبلًا.
                         List<string> foreignKeyReferences =
