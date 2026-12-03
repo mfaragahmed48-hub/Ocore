@@ -1,10 +1,14 @@
 ﻿using Ocore.desktop.Models;
 using Ocore.desktop.Services;
+using ClosedXML.Excel;
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
+using System.Windows.Input;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -88,6 +92,20 @@ namespace Ocore.desktop.Views
 
             InvoiceItemsGrid.CellEditEnding +=
                 InvoiceItemsGrid_CellEditEnding;
+
+            if (bulkEntryMode)
+            {
+                BulkPasteButton.Visibility = Visibility.Visible;
+                BulkImportExcelButton.Visibility = Visibility.Visible;
+                BulkExportExcelButton.Visibility = Visibility.Visible;
+                BulkCopyHintTextBlock.Visibility = Visibility.Visible;
+
+                BulkPasteButton.Click += BulkPasteButton_Click;
+                BulkImportExcelButton.Click += BulkImportExcelButton_Click;
+                BulkExportExcelButton.Click += BulkExportExcelButton_Click;
+                InvoiceItemsGrid.PreviewKeyDown += InvoiceItemsGrid_BulkPreviewKeyDown;
+                InvoiceItemsGrid.ClipboardCopyMode = DataGridClipboardCopyMode.ExcludeHeader;
+            }
 
             LoadSuppliers();
             LoadProducts();
@@ -1063,6 +1081,359 @@ namespace Ocore.desktop.Views
             UpdateTotal();
         }
 
+        private void InvoiceItemsGrid_BulkPreviewKeyDown(
+            object sender,
+            KeyEventArgs e)
+        {
+            if (!bulkEntryMode)
+                return;
+
+            if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control &&
+                e.Key == Key.V)
+            {
+                e.Handled = true;
+                PasteBulkRowsFromClipboard();
+            }
+        }
+
+        private void BulkPasteButton_Click(object sender, RoutedEventArgs e)
+        {
+            PasteBulkRowsFromClipboard();
+        }
+
+        private void PasteBulkRowsFromClipboard()
+        {
+            if (!Clipboard.ContainsText())
+            {
+                MessageBox.Show("الحافظة لا تحتوي على بيانات نصية من Excel.");
+                return;
+            }
+
+            ImportBulkText(Clipboard.GetText(), "لصق من Excel");
+        }
+
+        private void ImportBulkExcelButton_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "اختيار ملف فاتورة شراء Excel",
+                Filter = "Excel Workbook (*.xlsx)|*.xlsx",
+                CheckFileExists = true
+            };
+
+            if (dialog.ShowDialog() != true)
+                return;
+
+            try
+            {
+                using (var workbook = new XLWorkbook(dialog.FileName))
+                {
+                    var sheet = workbook.Worksheets.FirstOrDefault();
+                    if (sheet == null)
+                    {
+                        MessageBox.Show("ملف Excel لا يحتوي على ورقة عمل.");
+                        return;
+                    }
+
+                    var rows = new List<string>();
+                    int lastRow = sheet.LastRowUsed()?.RowNumber() ?? 0;
+                    int lastColumn = sheet.LastColumnUsed()?.ColumnNumber() ?? 0;
+
+                    for (int row = 1; row <= lastRow; row++)
+                    {
+                        var values = new List<string>();
+                        for (int col = 1; col <= lastColumn; col++)
+                            values.Add(sheet.Cell(row, col).GetFormattedString());
+
+                        rows.Add(string.Join("\t", values));
+                    }
+
+                    ImportBulkText(string.Join(Environment.NewLine, rows), "استيراد Excel");
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "تعذر قراءة ملف Excel:\n" + ex.Message,
+                    "استيراد فاتورة شراء",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private void ExportBulkExcelButton_Click(object sender, RoutedEventArgs e)
+        {
+            InvoiceItemsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            InvoiceItemsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+
+            var dialog = new SaveFileDialog
+            {
+                Title = "تصدير فاتورة الشراء إلى Excel",
+                Filter = "Excel Workbook (*.xlsx)|*.xlsx",
+                FileName = "فاتورة_شراء_جماعية.xlsx",
+                AddExtension = true,
+                DefaultExt = ".xlsx"
+            };
+
+            if (dialog.ShowDialog() != true)
+                return;
+
+            try
+            {
+                using (var workbook = new XLWorkbook())
+                {
+                    var sheet = workbook.Worksheets.Add("فاتورة الشراء");
+                    string[] headers =
+                    {
+                        "كود الصنف", "اسم الصنف", "رقم التشغيلة", "باركود / GS1",
+                        "الصلاحية", "الكمية", "المجاني", "الوحدة", "سعر الوحدة",
+                        "خصم %", "ضريبة %", "الضريبة غير قابلة للخصم", "ملاحظات"
+                    };
+
+                    for (int col = 0; col < headers.Length; col++)
+                    {
+                        sheet.Cell(1, col + 1).Value = headers[col];
+                        sheet.Cell(1, col + 1).Style.Font.Bold = true;
+                    }
+
+                    for (int row = 0; row < invoiceItems.Count; row++)
+                    {
+                        var item = invoiceItems[row];
+                        int r = row + 2;
+
+                        sheet.Cell(r, 1).Value = item.ProductCode ?? "";
+                        sheet.Cell(r, 2).Value = item.ItemName ?? "";
+                        sheet.Cell(r, 3).Value = item.BatchNumber ?? "";
+                        sheet.Cell(r, 4).Value = item.BarcodeInput ?? "";
+                        if (item.ExpiryDate.HasValue)
+                            sheet.Cell(r, 5).Value = item.ExpiryDate.Value;
+                        sheet.Cell(r, 6).Value = item.Quantity;
+                        sheet.Cell(r, 7).Value = item.FreeQuantity;
+                        sheet.Cell(r, 8).Value = item.UnitName ?? "";
+                        sheet.Cell(r, 9).Value = item.UnitPrice;
+                        sheet.Cell(r, 10).Value = item.DiscountPercent;
+                        sheet.Cell(r, 11).Value = item.TaxPercent;
+                        sheet.Cell(r, 12).Value = item.IsTaxNonDeductible;
+                        sheet.Cell(r, 13).Value = item.Notes ?? "";
+                    }
+
+                    sheet.Columns().AdjustToContents();
+                    workbook.SaveAs(dialog.FileName);
+                }
+
+                MessageBox.Show(
+                    "تم تصدير " + invoiceItems.Count +
+                    " صف إلى ملف Excel بنجاح.",
+                    "تصدير فاتورة الشراء",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "تعذر تصدير ملف Excel:\n" + ex.Message,
+                    "تصدير فاتورة الشراء",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private void ImportBulkText(string text, string operationName)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return;
+
+            InvoiceItemsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            InvoiceItemsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+
+            string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n')
+                .Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+
+            if (lines.Length == 0)
+                return;
+
+            int startLine = 0;
+            string firstCell = GetBulkCell(lines[0], 0).Trim();
+            if (NormalizeBulkHeader(firstCell) == NormalizeBulkHeader("كود الصنف"))
+                startLine = 1;
+
+            int added = 0;
+            var errors = new List<string>();
+
+            for (int lineIndex = startLine; lineIndex < lines.Length; lineIndex++)
+            {
+                string line = lines[lineIndex];
+                string[] cells = line.Split('\t');
+                if (cells.All(string.IsNullOrWhiteSpace))
+                    continue;
+
+                var item = new PurchaseInvoiceItem
+                {
+                    Quantity = 1,
+                    FreeQuantity = 0,
+                    DiscountPercent = 0,
+                    TaxPercent = 0,
+                    IsTaxDeductible = false,
+                    BarcodeInput = "",
+                    BatchNumber = "",
+                    ExpiryDate = null,
+                    Notes = ""
+                };
+
+                string code = GetBulkCell(cells, 0).Trim();
+                string name = GetBulkCell(cells, 1).Trim();
+
+                Product product = null;
+                if (!string.IsNullOrWhiteSpace(code))
+                    product = FindProductForInvoiceEntry(code, true);
+                if (product == null && !string.IsNullOrWhiteSpace(name))
+                    product = FindProductForInvoiceEntry(name, false);
+
+                if (product == null)
+                {
+                    errors.Add("الصف " + (lineIndex + 1) +
+                        ": الصنف غير مسجل أو لم يتم العثور عليه (الكود: " +
+                        code + "، الاسم: " + name + ").");
+                    continue;
+                }
+
+                ApplyProductToInvoiceItem(item, product);
+                item.BatchNumber = GetBulkCell(cells, 2).Trim();
+                item.BarcodeInput = GetBulkCell(cells, 3).Trim();
+
+                string expiryText = GetBulkCell(cells, 4).Trim();
+                if (!string.IsNullOrWhiteSpace(expiryText))
+                {
+                    DateTime expiry;
+                    if (!DateTime.TryParse(expiryText, CultureInfo.CurrentCulture,
+                            DateTimeStyles.None, out expiry) &&
+                        !DateTime.TryParse(expiryText, CultureInfo.InvariantCulture,
+                            DateTimeStyles.None, out expiry))
+                    {
+                        errors.Add("الصف " + (lineIndex + 1) +
+                            ": تاريخ الصلاحية غير صحيح.");
+                        continue;
+                    }
+                    item.ExpiryDate = expiry.Date;
+                }
+
+                double number;
+                if (!TryReadBulkNumber(GetBulkCell(cells, 5), 1, out number) || number <= 0)
+                {
+                    errors.Add("الصف " + (lineIndex + 1) + ": الكمية غير صحيحة.");
+                    continue;
+                }
+                item.Quantity = number;
+
+                if (!TryReadBulkNumber(GetBulkCell(cells, 6), 0, out number) || number < 0)
+                {
+                    errors.Add("الصف " + (lineIndex + 1) + ": الكمية المجانية غير صحيحة.");
+                    continue;
+                }
+                item.FreeQuantity = number;
+
+                string unit = GetBulkCell(cells, 7).Trim();
+                if (!string.IsNullOrWhiteSpace(unit))
+                {
+                    if (!item.AvailableUnits.Any(x =>
+                        string.Equals(x, unit, StringComparison.CurrentCultureIgnoreCase)))
+                    {
+                        errors.Add("الصف " + (lineIndex + 1) +
+                            ": الوحدة لا تطابق وحدات الصنف المسجل (" + unit + ").");
+                        continue;
+                    }
+                    item.UnitName = item.AvailableUnits.First(x =>
+                        string.Equals(x, unit, StringComparison.CurrentCultureIgnoreCase));
+                }
+
+                if (!TryReadBulkNumber(GetBulkCell(cells, 8), item.UnitPrice, out number) || number < 0)
+                {
+                    errors.Add("الصف " + (lineIndex + 1) + ": سعر الوحدة غير صحيح.");
+                    continue;
+                }
+                item.UnitPrice = number;
+
+                if (!TryReadBulkNumber(GetBulkCell(cells, 9), 0, out number) || number < 0 || number > 100)
+                {
+                    errors.Add("الصف " + (lineIndex + 1) + ": نسبة الخصم يجب أن تكون بين 0 و100.");
+                    continue;
+                }
+                item.DiscountPercent = number;
+
+                if (!TryReadBulkNumber(GetBulkCell(cells, 10), 0, out number) || number < 0 || number > 100)
+                {
+                    errors.Add("الصف " + (lineIndex + 1) + ": نسبة الضريبة يجب أن تكون بين 0 و100.");
+                    continue;
+                }
+                item.TaxPercent = number;
+
+                string nonDeductible = GetBulkCell(cells, 11).Trim();
+                if (!string.IsNullOrWhiteSpace(nonDeductible))
+                    item.IsTaxNonDeductible = ParseBulkBoolean(nonDeductible);
+
+                item.Notes = GetBulkCell(cells, 12).Trim();
+
+                invoiceItems.Add(item);
+                packagePrices[item] = product.PurchasePrice;
+                added++;
+            }
+
+            RefreshInvoiceGrid();
+            UpdateTotal();
+
+            string summary = "تمت إضافة " + added + " صف بنجاح.";
+            if (errors.Count > 0)
+                summary += "\n\nلم تتم إضافة " + errors.Count +
+                    " صفوف بسبب أخطاء:\n" +
+                    string.Join("\n", errors.Take(12)) +
+                    (errors.Count > 12 ? "\n... وباقي " + (errors.Count - 12) + " أخطاء." : "");
+
+            MessageBox.Show(
+                summary,
+                operationName,
+                MessageBoxButton.OK,
+                errors.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+        }
+
+        private string GetBulkCell(string[] cells, int index)
+        {
+            return cells != null && index >= 0 && index < cells.Length
+                ? cells[index] ?? ""
+                : "";
+        }
+
+        private string GetBulkCell(string line, int index)
+        {
+            return GetBulkCell((line ?? "").Split('\t'), index);
+        }
+
+        private string NormalizeBulkHeader(string value)
+        {
+            return (value ?? "").Trim().Replace(" ", "").Replace("ـ", "")
+                .Replace("أ", "ا").Replace("إ", "ا").Replace("آ", "ا");
+        }
+
+        private bool TryReadBulkNumber(string value, double defaultValue, out double result)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                result = defaultValue;
+                return true;
+            }
+
+            value = value.Trim().Replace("٬", "").Replace(",", "");
+            return double.TryParse(value, NumberStyles.Any, CultureInfo.CurrentCulture, out result) ||
+                   double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out result);
+        }
+
+        private bool ParseBulkBoolean(string value)
+        {
+            string normalized = NormalizeBulkHeader(value).ToLowerInvariant();
+            return normalized == "true" || normalized == "1" ||
+                   normalized == "yes" || normalized == "نعم" ||
+                   normalized == "نعمغيرقابلةللخصم";
+        }
+
         private void AddInvoiceRowButton_Click(
             object sender,
             RoutedEventArgs e)
@@ -1087,6 +1458,11 @@ namespace Ocore.desktop.Views
             InvoiceItemsGrid.SelectedItem = item;
             InvoiceItemsGrid.ScrollIntoView(item);
             InvoiceItemsGrid.Focus();
+        }
+
+        private void BulkExportExcelButton_Click(object sender, RoutedEventArgs e)
+        {
+            ExportBulkExcelButton_Click(sender, e);
         }
 
         private void RemoveInvoiceRowButton_Click(
