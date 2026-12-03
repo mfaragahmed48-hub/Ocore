@@ -45,6 +45,20 @@
                 <StackPanel DockPanel.Dock="Right"
                             Orientation="Horizontal">
 
+                    <TextBlock Text="التصنيف الافتراضي للمجموعة:"
+                               VerticalAlignment="Center"
+                               FontWeight="Bold"
+                               Foreground="#183F36"
+                               Margin="3,0,5,0"/>
+
+                    <ComboBox x:Name="DefaultCategoryComboBox"
+                              Width="175"
+                              Height="34"
+                              Margin="3"
+                              VerticalContentAlignment="Center"
+                              FontSize="11"
+                              ToolTip="اختيار تصنيف يطبق على جميع صفوف المجموعة، ويمكن تغيير تصنيف أي صف منفردًا."/>
+
                     <Button x:Name="AddRowButton"
                             Content="＋ إضافة صف"
                             Width="105"
