@@ -510,7 +510,13 @@
                                 Margin="2,0"
                                 Visibility="Collapsed"/>
 
-                        <TextBlock x:Name="BulkCopyHin
+                        <TextBlock x:Name="BulkCopyHintTextBlock"
+                                   Text="Ctrl+C للنسخ"
+                                   FontSize="9"
+                                   Foreground="{StaticResource MutedBrush}"
+                                   VerticalAlignment="Center"
+                                   Margin="5,0,2,0"
+                                   Visibility="Collapsed"/>
 
                         <TextBlock x:Name="BulkHelpTextBlock"
                                    Text="انسخ الجدول من Excel والصقه مباشرة هنا باستخدام Ctrl+V. يمكنك أيضًا لصق عمود واحد بعد تحديد أول خلية في العمود المطلوب. ستُضاف الصفوف تلقائيًا، ولن يُقبل إلا الصنف المسجل مسبقًا."
@@ -518,12 +524,6 @@
                                    FontSize="9"
                                    Foreground="{StaticResource MutedBrush}"
                                    Margin="3,4,3,0"
-                                   Visibility="Collapsed"/>TextBlock"
-                                   Text="Ctrl+C للنسخ"
-                                   FontSize="9"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   VerticalAlignment="Center"
-                                   Margin="5,0,2,0"
                                    Visibility="Collapsed"/>
                     </StackPanel>
                 </Grid>
