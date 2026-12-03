@@ -1121,6 +1121,40 @@ namespace Ocore.desktop.Views
 
             if (!hasMultipleColumns)
             {
+                // عند لصق قائمة أسماء من عمود واحد، ابدأ تلقائيًا من أول صف
+                // في عمود اسم الصنف بدل اشتراط تحديد الخلية يدويًا.
+                DataGridColumn nameColumn = InvoiceItemsGrid.Columns
+                    .FirstOrDefault(column =>
+                        NormalizeBulkHeader(Convert.ToString(column.Header)) ==
+                        NormalizeBulkHeader("اسم الصنف"));
+
+                if (nameColumn == null)
+                {
+                    MessageBox.Show("تعذر العثور على عمود اسم الصنف في جدول الفاتورة.");
+                    return;
+                }
+
+                if (invoiceItems.Count == 0)
+                {
+                    invoiceItems.Add(new PurchaseInvoiceItem
+                    {
+                        Quantity = 1,
+                        FreeQuantity = 0,
+                        DiscountPercent = 0,
+                        TaxPercent = 0,
+                        IsTaxDeductible = false,
+                        BarcodeInput = "",
+                        BatchNumber = "",
+                        Notes = ""
+                    });
+                }
+
+                InvoiceItemsGrid.SelectedItem = invoiceItems[0];
+                InvoiceItemsGrid.CurrentCell =
+                    new DataGridCellInfo(invoiceItems[0], nameColumn);
+                InvoiceItemsGrid.ScrollIntoView(invoiceItems[0], nameColumn);
+                InvoiceItemsGrid.Focus();
+
                 PasteBulkCells(lines.Select(line => new[] { line }).ToArray());
                 return;
             }
