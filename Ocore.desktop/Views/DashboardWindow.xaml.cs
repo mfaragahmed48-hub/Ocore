@@ -99,11 +99,8 @@ namespace Ocore.desktop.Views
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
-            BulkPurchaseButton.Visibility =
-                permissionService.HasPermission(
-                currentUserId, "Purchases.View")
-                    ? Visibility.Visible
-                    : Visibility.Collapsed;
+            // فاتورة الشراء الجماعية أصبحت متاحة من داخل شاشة المشتريات.
+            BulkPurchaseButton.Visibility = Visibility.Collapsed;
 
             PurchaseInvoicesButton.Visibility =
                 permissionService.HasPermission(
