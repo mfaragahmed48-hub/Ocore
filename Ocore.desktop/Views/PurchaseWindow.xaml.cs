@@ -75,6 +75,20 @@ namespace Ocore.desktop.Views
             purchaseService = new PurchaseService();
 
             invoiceItems = new ObservableCollection<PurchaseInvoiceItem>();
+            if (bulkEntryMode)
+            {
+                invoiceItems.Add(new PurchaseInvoiceItem
+                {
+                    Quantity = 1,
+                    FreeQuantity = 0,
+                    DiscountPercent = 0,
+                    TaxPercent = 0,
+                    IsTaxDeductible = false,
+                    BarcodeInput = "",
+                    BatchNumber = "",
+                    Notes = ""
+                });
+            }
             allProducts = new List<Product>();
 
             InvoiceDatePicker.SelectedDate = DateTime.Today;
