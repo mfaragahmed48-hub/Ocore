@@ -273,10 +273,16 @@ namespace Ocore.desktop.Views
 
                 window.Owner = this;
 
-                window.ShowDialog();
+                window.Closed += (closedSender, closedArgs) =>
+                {
+                    if (window.HasSavedProducts)
+                        LoadProducts();
+                };
 
-                if (window.HasSavedProducts)
-                    LoadProducts();
+                // فتح الشاشة بشكل مستقل حتى يمكن استخدام المبيعات
+                // وباقي شاشات البرنامج أثناء إدخال مجموعة الأصناف.
+                window.Show();
+                window.Activate();
             }
             catch (Exception ex)
             {
