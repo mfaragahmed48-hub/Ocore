@@ -43,6 +43,136 @@ namespace Ocore.desktop.Views
             LoadReport();
         }
 
+        private void SearchProductSalesButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            try
+            {
+                string searchText = ProductSalesSearchTextBox.Text ?? string.Empty;
+                var products = reportsService.SearchProductsForSalesReport(
+                    currentUserId,
+                    searchText);
+
+                ProductSalesComboBox.ItemsSource = products;
+                ProductSalesComboBox.SelectedItem = products.Count == 1
+                    ? products[0]
+                    : null;
+
+                ProductSalesCostStatusTextBlock.Text = products.Count == 0
+                    ? "لم يتم العثور على أصناف مطابقة."
+                    : "تم العثور على " + products.Count.ToString("N0") +
+                      " صنف. اختر الصنف المطلوب ثم اعرض التقرير.";
+
+                ProductSalesCostStatusTextBlock.Foreground =
+                    new SolidColorBrush(Color.FromRgb(100, 116, 139));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                MessageBox.Show(ex.Message, "صلاحيات غير كافية",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                Close();
+            }
+            catch (Exception ex)
+            {
+                Ocore.desktop.ErrorDialog.Show("البحث عن صنف لتقرير المبيعات", ex);
+            }
+        }
+
+        private void LoadProductSalesButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            try
+            {
+                if (!FromDatePicker.SelectedDate.HasValue ||
+                    !ToDatePicker.SelectedDate.HasValue)
+                {
+                    MessageBox.Show("من فضلك اختر تاريخ البداية والنهاية.",
+                        "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                DateTime fromDate = FromDatePicker.SelectedDate.Value.Date;
+                DateTime toDate = ToDatePicker.SelectedDate.Value.Date;
+                if (toDate < fromDate)
+                {
+                    MessageBox.Show("تاريخ النهاية يجب ألا يسبق تاريخ البداية.",
+                        "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                if (ProductSalesComboBox.SelectedValue == null)
+                {
+                    MessageBox.Show("ابحث عن الصنف واختره أولاً.",
+                        "تنبيه", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+
+                int productId = Convert.ToInt32(ProductSalesComboBox.SelectedValue);
+                var report = reportsService.GetProductSalesReport(
+                    currentUserId, fromDate, toDate, productId);
+
+                string unitName = string.IsNullOrWhiteSpace(report.UnitName)
+                    ? "P" : report.UnitName;
+                string smallUnitName = string.IsNullOrWhiteSpace(report.SmallUnitName)
+                    ? "U" : report.SmallUnitName;
+
+                ProductSalesReportTitleTextBlock.Text =
+                    report.ProductName + " (" + report.ProductCode + ")";
+
+                ProductNetQuantityTextBlock.Text =
+                    report.NetPQuantity.ToString("N2") + " " + unitName +
+                    "  +  " + report.NetUQuantity.ToString("N2") + " " + smallUnitName;
+                ProductInvoiceCountTextBlock.Text =
+                    report.InvoiceCount.ToString("N0");
+                ProductNetSalesTextBlock.Text = report.NetSales.ToString("N2") + " ج.م";
+                ProductSalesChangeTextBlock.Text =
+                    report.SalesChangePercentage.ToString("N2") + "%";
+                ProductSalesAmountTextBlock.Text =
+                    report.SalesAmount.ToString("N2") + " ج.م";
+                ProductReturnsAmountTextBlock.Text =
+                    report.ReturnsAmount.ToString("N2") + " ج.م";
+                ProductSoldCostTextBlock.Text =
+                    report.SoldCost.ToString("N2") + " ج.م";
+                ProductRestockedReturnCostTextBlock.Text =
+                    report.RestockedReturnCost.ToString("N2") + " ج.م";
+                ProductNetCostTextBlock.Text =
+                    report.NetCost.ToString("N2") + " ج.م";
+                ProductPreviousSalesTextBlock.Text =
+                    report.PreviousNetSales.ToString("N2") + " ج.م";
+
+                ProductGrossProfitTextBlock.Text = report.IsCostComplete
+                    ? report.GrossProfit.ToString("N2") + " ج.م"
+                    : "غير متاح";
+
+                ProductGrossProfitTextBlock.Foreground =
+                    report.IsCostComplete
+                    ? new SolidColorBrush(Color.FromRgb(22, 163, 74))
+                    : new SolidColorBrush(Color.FromRgb(220, 38, 38));
+
+                ProductSalesCostStatusTextBlock.Text = report.IsCostComplete
+                    ? "التكلفة مكتملة. الربح المعروض هو الربح الإجمالي قبل المصروفات التشغيلية."
+                    : "لا يمكن اعتماد الربح: توجد " +
+                      report.IncompleteCostRows.ToString("N0") +
+                      " حركة تكلفة غير مكتملة. تم عرض المبيعات والتكلفة المسجلة دون تخمين.";
+                ProductSalesCostStatusTextBlock.Foreground =
+                    report.IsCostComplete
+                    ? new SolidColorBrush(Color.FromRgb(22, 163, 74))
+                    : new SolidColorBrush(Color.FromRgb(220, 38, 38));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                MessageBox.Show(ex.Message, "صلاحيات غير كافية",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                Close();
+            }
+            catch (Exception ex)
+            {
+                Ocore.desktop.ErrorDialog.Show("تحميل تقرير مبيعات الصنف", ex);
+            }
+        }
+
         private void LoadReportButton_Click(
             object sender,
             RoutedEventArgs e)
