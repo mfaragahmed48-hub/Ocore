@@ -47,9 +47,35 @@ namespace Ocore.desktop.Views
             object sender,
             RoutedEventArgs e)
         {
+            SearchProductSalesProducts();
+        }
+
+        private void ProductSalesSearchTextBox_TextChanged(
+            object sender,
+            TextChangedEventArgs e)
+        {
+            SearchProductSalesProducts();
+        }
+
+        private void SearchProductSalesProducts()
+        {
             try
             {
-                string searchText = ProductSalesSearchTextBox.Text ?? string.Empty;
+                string searchText =
+                    (ProductSalesSearchTextBox.Text ?? string.Empty).Trim();
+
+                if (searchText.Length == 0)
+                {
+                    ProductSalesComboBox.ItemsSource = null;
+                    ProductSalesComboBox.SelectedItem = null;
+                    ProductSalesComboBox.IsDropDownOpen = false;
+                    ProductSalesCostStatusTextBlock.Text =
+                        "اكتب حرفًا واحدًا على الأقل لعرض الأصناف.";
+                    ProductSalesCostStatusTextBlock.Foreground =
+                        new SolidColorBrush(Color.FromRgb(100, 116, 139));
+                    return;
+                }
+
                 var products = reportsService.SearchProductsForSalesReport(
                     currentUserId,
                     searchText);
@@ -58,6 +84,7 @@ namespace Ocore.desktop.Views
                 ProductSalesComboBox.SelectedItem = products.Count == 1
                     ? products[0]
                     : null;
+                ProductSalesComboBox.IsDropDownOpen = products.Count > 0;
 
                 ProductSalesCostStatusTextBlock.Text = products.Count == 0
                     ? "لم يتم العثور على أصناف مطابقة."
