@@ -2068,9 +2068,13 @@ ORDER BY Name;";
             foreach (string tableName in tableNames)
             {
                 if (string.Equals(
-                    tableName,
-                    "ProductBarcodes",
-                    StringComparison.OrdinalIgnoreCase))
+                        tableName,
+                        "ProductBarcodes",
+                        StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(
+                        tableName,
+                        "InventoryProductTracking",
+                        StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -2185,6 +2189,16 @@ ORDER BY Name;";
                                 "لا يمكن حذف الصنف نهائيًا لوجود سجلات مرتبطة به في الجداول التالية: " +
                                 string.Join("، ", foreignKeyReferences) +
                                 ". يمكنك أرشفة الصنف بدلًا من ذلك.");
+                        }
+
+                        // إعدادات التتبع الحالية بيانات تشغيلية تابعة للصنف،
+                        // وليست سجلًا تاريخيًا؛ تُحذف مع الصنف بعد التأكد من عدم وجود تاريخ تتبع.
+                        using (var command = new SQLiteCommand(
+                            "DELETE FROM InventoryProductTracking WHERE ProductId = @Id;",
+                            connection, transaction))
+                        {
+                            command.Parameters.AddWithValue("@Id", productId);
+                            command.ExecuteNonQuery();
                         }
 
                         using (var command = new SQLiteCommand(
