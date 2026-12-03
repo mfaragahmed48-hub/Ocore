@@ -163,6 +163,7 @@
                                 Content="🧾   فاتورة شراء جماعية"
                                 Margin="10,3"
                                 Padding="10"
+                                Click="BulkPurchaseButton_Click"
                                 Visibility="Collapsed"/>
 
                         <Button x:Name="PurchaseInvoicesButton"
