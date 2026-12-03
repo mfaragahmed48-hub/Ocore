@@ -17,6 +17,7 @@ namespace Ocore.desktop.Views
     public partial class PurchaseWindow : Window
     {
         private readonly int currentUserId;
+        private readonly bool bulkEntryMode;
 
         private readonly SupplierService supplierService;
         private readonly ProductService productService;
@@ -49,10 +50,19 @@ namespace Ocore.desktop.Views
         private const double ZoomStep = 0.10;
 
         public PurchaseWindow(int userId)
+            : this(userId, false)
+        {
+        }
+
+        public PurchaseWindow(int userId, bool openInBulkMode)
         {
             InitializeComponent();
 
             currentUserId = userId;
+            bulkEntryMode = openInBulkMode;
+
+            if (bulkEntryMode)
+                Title = "O CORE - فاتورة شراء جماعية";
 
             InitializeZoom();
 
