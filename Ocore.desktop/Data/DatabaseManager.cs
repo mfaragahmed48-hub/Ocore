@@ -92,7 +92,6 @@ namespace Ocore.desktop.Data
                     !ColumnExists(
                         connection,
                         "SalesInvoices",
-    "SalesInvoiceDeliveries",
                         "CustomerId");
 
                 bool requiresCustomerAccountCustomerIdRepair =
@@ -620,6 +619,7 @@ namespace Ocore.desktop.Data
     "Batches",
     "Customers",
     "SalesInvoices",
+    "SalesInvoiceDeliveries",
     "SalesInvoicePayments",
     "CustomerAccountTransactions",
     "SupplierAccountTransactions",
