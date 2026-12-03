@@ -39,6 +39,7 @@ namespace Ocore.desktop.Views
             object sender,
             RoutedEventArgs e)
         {
+            LoadCategorySalesCategories();
             LoadReport();
         }
 
@@ -47,6 +48,114 @@ namespace Ocore.desktop.Views
             RoutedEventArgs e)
         {
             LoadReport();
+        }
+
+        private void LoadCategorySalesButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            try
+            {
+                if (!FromDatePicker.SelectedDate.HasValue ||
+                    !ToDatePicker.SelectedDate.HasValue)
+                {
+                    MessageBox.Show(
+                        "من فضلك اختر تاريخ البداية والنهاية.",
+                        "تنبيه",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+
+                DateTime fromDate = FromDatePicker.SelectedDate.Value.Date;
+                DateTime toDate = ToDatePicker.SelectedDate.Value.Date;
+
+                if (toDate < fromDate)
+                {
+                    MessageBox.Show(
+                        "تاريخ النهاية يجب ألا يسبق تاريخ البداية.",
+                        "تنبيه",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+
+                if (CategorySalesComboBox.SelectedValue == null)
+                {
+                    MessageBox.Show(
+                        "من فضلك اختر التصنيف أولاً.",
+                        "تنبيه",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+
+                int categoryId = Convert.ToInt32(
+                    CategorySalesComboBox.SelectedValue);
+
+                var rows = reportsService.GetCategorySalesReport(
+                    currentUserId,
+                    fromDate,
+                    toDate,
+                    categoryId);
+
+                CategorySalesDataGrid.ItemsSource = rows;
+
+                ReportStatusText.Text = rows.Count == 0
+                    ? "لا توجد مبيعات أو مرتجعات لهذا التصنيف خلال الفترة المحددة."
+                    : "تم تحميل تقرير التصنيف بنجاح.";
+                ReportStatusText.Foreground = new SolidColorBrush(
+                    Color.FromRgb(22, 163, 74));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                MessageBox.Show(
+                    ex.Message,
+                    "صلاحيات غير كافية",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                Close();
+            }
+            catch (Exception ex)
+            {
+                Ocore.desktop.ErrorDialog.Show(
+                    "تحميل تقرير المبيعات حسب التصنيف",
+                    ex);
+            }
+        }
+
+        private void LoadCategorySalesCategories()
+        {
+            try
+            {
+                var categories =
+                    reportsService.GetCategoriesForSalesReport(currentUserId);
+
+                CategorySalesComboBox.ItemsSource = categories;
+                LoadCategorySalesButton.IsEnabled =
+                    categories != null && categories.Count > 0;
+
+                if (categories == null || categories.Count == 0)
+                {
+                    ReportStatusText.Text =
+                        "لا توجد تصنيفات نشطة. أضف تصنيفًا من صفحة الأصناف والمخزن أولاً.";
+                }
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                MessageBox.Show(
+                    ex.Message,
+                    "صلاحيات غير كافية",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                Close();
+            }
+            catch (Exception ex)
+            {
+                Ocore.desktop.ErrorDialog.Show(
+                    "تحميل تصنيفات تقرير المبيعات",
+                    ex);
+            }
         }
 
         private void LoadReport()
