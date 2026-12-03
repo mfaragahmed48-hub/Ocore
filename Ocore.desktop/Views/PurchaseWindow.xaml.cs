@@ -2485,6 +2485,34 @@ namespace Ocore.desktop.Views
                 DataGridEditingUnit.Row,
                 true);
 
+            // وضع الفاتورة الجماعية يبدأ بصف فارغ لتسهيل اللصق.
+            // لا نعتبر هذا الصف الفارغ صنفًا غير مربوط عند الحفظ.
+            if (bulkEntryMode)
+            {
+                var emptyPlaceholderRows = invoiceItems
+                    .Where(item =>
+                        item != null &&
+                        item.ProductId <= 0 &&
+                        string.IsNullOrWhiteSpace(item.ProductCode) &&
+                        string.IsNullOrWhiteSpace(item.ItemName) &&
+                        string.IsNullOrWhiteSpace(item.BatchNumber) &&
+                        string.IsNullOrWhiteSpace(item.BarcodeInput) &&
+                        !item.ExpiryDate.HasValue &&
+                        string.IsNullOrWhiteSpace(item.ExpiryDateText) &&
+                        string.IsNullOrWhiteSpace(item.UnitName) &&
+                        string.IsNullOrWhiteSpace(item.Notes) &&
+                        Math.Abs(item.Quantity - 1) < 0.000001 &&
+                        item.FreeQuantity == 0 &&
+                        item.UnitPrice == 0 &&
+                        item.DiscountPercent == 0 &&
+                        item.TaxPercent == 0 &&
+                        !item.IsTaxDeductible)
+                    .ToList();
+
+                foreach (var emptyRow in emptyPlaceholderRows)
+                    invoiceItems.Remove(emptyRow);
+            }
+
             if (SupplierComboBox.SelectedValue == null)
             {
                 MessageBox.Show("اختر المورد أولاً.");
