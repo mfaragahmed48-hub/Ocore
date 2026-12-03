@@ -452,6 +452,7 @@
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
@@ -520,7 +521,7 @@
                 </Grid>
 
                 <DataGrid x:Name="InvoiceItemsGrid"
-                          Grid.Row="1"
+                          Grid.Row="2"
                           AutoGenerateColumns="False"
                           IsReadOnly="False"
                           CanUserAddRows="False"
