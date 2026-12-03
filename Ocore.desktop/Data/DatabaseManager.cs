@@ -648,6 +648,7 @@ namespace Ocore.desktop.Data
     "InventoryCountPendingMovements",
     "InventoryProductTracking",
     "InventoryProductTrackingHistory",
+    "UserPermissions",
     "AuditLogs",
     "TaxProfiles",
     "TaxProfileRates",
