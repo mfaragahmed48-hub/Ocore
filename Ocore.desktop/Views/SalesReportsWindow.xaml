@@ -487,7 +487,8 @@
                                      Padding="8,5"
                                      Margin="0,0,8,8"
                                      VerticalContentAlignment="Center"
-                                     ToolTip="اسم الصنف أو الكود أو الباركود"/>
+                                     TextChanged="ProductSalesSearchTextBox_TextChanged"
+                                     ToolTip="اكتب أول حرف لعرض أسماء الأصناف"/>
                             <Button x:Name="SearchProductSalesButton"
                                     Content="بحث عن الصنف"
                                     Style="{StaticResource PrimaryButton}"
