@@ -40,6 +40,23 @@ namespace Ocore.desktop.Models
             set => SetProperty(ref productId, value);
         }
 
+        private bool isUnregistered;
+
+        public bool IsUnregistered
+        {
+            get => isUnregistered;
+            set
+            {
+                if (SetProperty(ref isUnregistered, value))
+                    OnPropertyChanged(nameof(ProductStatusText));
+            }
+        }
+
+        public string ProductStatusText
+        {
+            get => IsUnregistered ? "الصنف غير المسجل" : "";
+        }
+
         public int? DrugCatalogId
         {
             get => drugCatalogId;
