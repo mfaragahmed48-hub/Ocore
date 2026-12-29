@@ -633,7 +633,8 @@ namespace Ocore.desktop.Data
                 "PrintingMigrationState",
                 "PrinterConfigurations",
                 "PharmacySettings",
-                "InventoryCountSettings"
+                "InventoryCountSettings",
+                "PasswordPolicySettings"
             };
 
                     // جميع جداول البيانات التشغيلية المسموح بتنظيفها.
