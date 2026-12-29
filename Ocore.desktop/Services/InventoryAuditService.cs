@@ -118,7 +118,7 @@ SELECT p.Id AS ProductId,p.Name AS ProductName,
             WHERE al.EntityType='Batch'
               AND al.EntityId=b.Id
               AND al.ActionType='Create'),'') AS ReceiptAt,
-       COALESCE(pii.Id,b.Id,0) AS ReceiptItemId
+       COALESCE(pii.Id,0) AS ReceiptItemId
 FROM Products p
 LEFT JOIN InventoryProductTracking t ON t.ProductId=p.Id
 LEFT JOIN Batches b ON b.ProductId=p.Id
@@ -1458,17 +1458,6 @@ WHERE Id=@I AND SessionId=@S;", connection, transaction))
 
             const double epsilon = 0.00000001;
 
-            // A positive stock-count variance has no independently verified acquisition cost.
-            // Never value it from PurchasePriceSnapshot or a statistical weighted average.
-            // Record the additional quantity through the documented manual-receipt workflow.
-            if (difference > epsilon)
-            {
-                throw new InvalidOperationException(
-                    "لا يمكن اعتماد زيادة الجرد مباشرة؛ لأن تكلفة الكمية الزائدة غير موثقة كمصدر شراء فعلي. " +
-                    "سجّل الكمية أولاً من مسار إضافة مخزون/استلام يدوي مع إدخال تكلفة فعلية موثقة، " +
-                    "ثم أعد الجرد. لم يتم تغيير المخزون أو طبقات التكلفة.");
-            }
-
             var layers = new List<CostLayer>();
 
             using (var command = new SQLiteCommand(@"
@@ -1543,6 +1532,51 @@ ORDER BY s.ReceiptAtSnapshot DESC,
                 {
                     throw new InvalidOperationException(
                         "لا يوجد استلام مسجل داخل هدف الجرد لتقييم الفرق. لا يمكن اعتماد الفرق دون مصدر تكلفة موثق.");
+                }
+
+                // Positive count variances are valued only from the latest actual purchase
+                // invoice line recorded for the selected batch. A batch ID fallback or the
+                // item's cached purchase-price snapshot is not proof of an acquisition cost.
+                if (difference > epsilon)
+                {
+                    if (latestLayer.ReceiptItemId <= 0)
+                    {
+                        throw new InvalidOperationException(
+                            "لا يمكن اعتماد زيادة الجرد؛ لا يوجد بند فاتورة شراء موثق للتشغيلة المحددة. " +
+                            "راجع مصدر الاستلام وسجّل فاتورة شراء فعلية قبل الاعتماد.");
+                    }
+
+                    using (var command = new SQLiteCommand(@"
+SELECT pii.UnitPrice
+FROM PurchaseInvoiceItems pii
+INNER JOIN PurchaseInvoices pi ON pi.Id=pii.InvoiceId
+WHERE pii.Id=@R
+  AND pii.ProductId=@P
+  AND pii.BatchId=@B
+LIMIT 1;", connection, transaction))
+                    {
+                        command.Parameters.AddWithValue("@R", latestLayer.ReceiptItemId);
+                        command.Parameters.AddWithValue("@P", productId);
+                        command.Parameters.AddWithValue("@B", latestLayer.BatchId);
+
+                        object value = command.ExecuteScalar();
+                        if (value == null || value == DBNull.Value)
+                        {
+                            throw new InvalidOperationException(
+                                "تعذر التحقق من آخر استلام شراء للتشغيلة؛ لم يتم اعتماد الزيادة أو تغيير المخزون.");
+                        }
+
+                        double verifiedPurchaseCost = Convert.ToDouble(value);
+                        if (double.IsNaN(verifiedPurchaseCost) ||
+                            double.IsInfinity(verifiedPurchaseCost) ||
+                            verifiedPurchaseCost < 0)
+                        {
+                            throw new InvalidOperationException(
+                                "تكلفة آخر فاتورة شراء غير صالحة؛ لم يتم اعتماد الزيادة أو تغيير المخزون.");
+                        }
+
+                        latestLayer.UnitCost = verifiedPurchaseCost;
+                    }
                 }
 
                 double currentLayerQuantity;
