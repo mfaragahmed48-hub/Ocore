@@ -145,91 +145,6 @@ AND CreatedAt < @ToDate;";
                     result.TotalExpenses = Convert.ToDouble(command.ExecuteScalar());
                 }
 
-                // خسائر عجز الجرد المعتمد خلال الفترة حسب تاريخ إغلاق الجلسة.
-                // تجمع قرارات التكلفة الموقعة لكل بند حتى تعكس إعادة المراجعة
-                // فروق الاعتماد السابقة بدل تكرارها.
-                string inventoryShortageSql = @"
-SELECT COALESCE(SUM(
-    CASE
-        WHEN item_cost.NetVarianceValue < -0.000001
-        THEN -item_cost.NetVarianceValue
-        ELSE 0
-    END
-), 0)
-FROM
-(
-    SELECT
-        i.Id AS CountItemId,
-        SUM(d.DifferenceQuantity * d.UnitCost) AS NetVarianceValue
-    FROM InventoryCountItems i
-    INNER JOIN InventoryCountSessions s
-        ON s.Id = i.SessionId
-    INNER JOIN InventoryCountItemCostDecisions d
-        ON d.CountItemId = i.Id
-       AND d.SessionId = i.SessionId
-    WHERE i.ItemStatus = 'Approved'
-      AND s.Status = 'Closed'
-      AND s.ClosedAt >= @FromDate
-      AND s.ClosedAt < @ToDate
-    GROUP BY i.Id
-) item_cost;";
-
-                using (var command = new SQLiteCommand(inventoryShortageSql, connection))
-                {
-                    AddDateParameters(command, fromDate, toDate);
-                    result.TotalInventoryShortageLoss =
-                        Convert.ToDouble(command.ExecuteScalar());
-                }
-
-                // التحقق من اكتمال تقييم تكلفة العجز في جلسات الجرد المغلقة.
-                string inventoryShortageCompletenessSql = @"
-SELECT COUNT(*)
-FROM InventoryCountItems i
-INNER JOIN InventoryCountSessions s
-    ON s.Id = i.SessionId
-WHERE i.ItemStatus = 'Approved'
-  AND s.Status = 'Closed'
-  AND s.ClosedAt >= @FromDate
-  AND s.ClosedAt < @ToDate
-  AND i.NetVarianceQuantity < -0.000001
-  AND
-  (
-      NOT EXISTS
-      (
-          SELECT 1
-          FROM InventoryCountItemCostDecisions d
-          WHERE d.CountItemId = i.Id
-            AND d.SessionId = i.SessionId
-      )
-      OR ABS(
-          i.NetVarianceQuantity - COALESCE(
-              (
-                  SELECT SUM(d.DifferenceQuantity)
-                  FROM InventoryCountItemCostDecisions d
-                  WHERE d.CountItemId = i.Id
-                    AND d.SessionId = i.SessionId
-              ), 0
-          )
-      ) > 0.000001
-      OR EXISTS
-      (
-          SELECT 1
-          FROM InventoryCountItemCostDecisions d
-          WHERE d.CountItemId = i.Id
-            AND d.SessionId = i.SessionId
-            AND (d.UnitCost <= 0 OR d.SourceBatchId IS NULL)
-      )
-  );";
-
-                int incompleteInventoryShortages;
-                using (var command = new SQLiteCommand(
-                    inventoryShortageCompletenessSql, connection))
-                {
-                    AddDateParameters(command, fromDate, toDate);
-                    incompleteInventoryShortages =
-                        Convert.ToInt32(command.ExecuteScalar());
-                }
-
                 // التحقق من اكتمال تخصيص تكلفة جميع الأصناف المباعة.
                 string salesCompletenessSql = @"
 SELECT COUNT(*)
@@ -315,20 +230,16 @@ AND (
                 }
 
                 result.IsCostComplete = incompleteSales == 0 && incompleteReturns == 0;
-                result.IsInventoryShortageCostComplete =
-                    incompleteInventoryShortages == 0;
             }
 
             // إجمالي المبيعات الصافي بعد المرتجعات، ثم الربح بعد التكلفة والمصروفات.
             result.TotalSales -= result.TotalReturns;
             result.NetProfit =
-                result.IsCostComplete &&
-                result.IsInventoryShortageCostComplete
+                result.IsCostComplete
                 ? Math.Round(
                     result.TotalSales -
                     result.TotalCost -
-                    result.TotalExpenses -
-                    result.TotalInventoryShortageLoss,
+                    result.TotalExpenses,
                     2,
                     MidpointRounding.AwayFromZero)
                 : 0;
@@ -782,6 +693,16 @@ SELECT
                             result.ReturnsAmount = Convert.ToDouble(reader["ReturnsAmount"]);
                         }
                     }
+                }
+
+                // عندما تكون العبوة تحتوي على وحدة واحدة فقط، لا يوجد تحويل فعلي إلى U.
+                // اعرض كل الكمية بوحدة العبوة P، مع الحفاظ على PackageQuantity كما هي.
+                if (result.UnitsPerPackage <= 1)
+                {
+                    result.SoldPQuantity = result.SoldPackageQuantity;
+                    result.SoldUQuantity = 0;
+                    result.ReturnedPQuantity = result.ReturnedPackageQuantity;
+                    result.ReturnedUQuantity = 0;
                 }
 
                 const string costSql = @"

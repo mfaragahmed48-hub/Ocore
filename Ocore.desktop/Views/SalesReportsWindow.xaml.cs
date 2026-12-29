@@ -401,14 +401,8 @@ namespace Ocore.desktop.Views
                     ? summary.TotalCost.ToString("N2") + " ج.م"
                     : "غير مكتملة";
 
-                InventoryShortageLossText.Text =
-                    summary.IsInventoryShortageCostComplete
-                    ? summary.TotalInventoryShortageLoss.ToString("N2") + " ج.م"
-                    : "غير مكتملة";
-
                 bool canCalculateNetProfit =
-                    summary.IsCostComplete &&
-                    summary.IsInventoryShortageCostComplete;
+                    summary.IsCostComplete;
 
                 NetProfitText.Text =
                     canCalculateNetProfit
@@ -447,12 +441,6 @@ namespace Ocore.desktop.Views
                     {
                         incompleteReasons.Add(
                             "توجد أصناف لم تكتمل بيانات تكلفة مبيعاتها أو مرتجعاتها");
-                    }
-
-                    if (!summary.IsInventoryShortageCostComplete)
-                    {
-                        incompleteReasons.Add(
-                            "توجد فروق عجز جرد لم تكتمل بيانات تكلفتها");
                     }
 
                     ReportStatusText.Text =
