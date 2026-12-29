@@ -292,13 +292,6 @@ namespace Ocore.desktop.Views
                     return;
                 }
 
-                if (newPassword.Length < 10)
-                {
-                    MessageBox.Show(
-                        "كلمة المرور يجب ألا تقل عن 10 أحرف.");
-                    return;
-                }
-
                 if (newPassword != confirmPassword)
                 {
                     MessageBox.Show(

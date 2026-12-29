@@ -39,6 +39,126 @@ namespace Ocore.desktop.Services
                     "ليس لديك صلاحية تنفيذ هذه العملية.");
         }
 
+        public int GetMinimumPasswordDigits()
+        {
+            using (var connection = new SQLiteConnection(connectionString))
+            {
+                connection.Open();
+                using (var command = new SQLiteCommand(
+                    @"SELECT MinimumDigits
+                      FROM PasswordPolicySettings
+                      WHERE Id = 1
+                      LIMIT 1;",
+                    connection))
+                {
+                    object result = command.ExecuteScalar();
+                    int minimum = result == null || result == DBNull.Value
+                        ? 1
+                        : Convert.ToInt32(result);
+                    return minimum < 1 || minimum > 128 ? 1 : minimum;
+                }
+            }
+        }
+
+        private void ValidatePassword(string password)
+        {
+            if (string.IsNullOrEmpty(password))
+                throw new ArgumentException("كلمة المرور مطلوبة.");
+
+            for (int i = 0; i < password.Length; i++)
+            {
+                if (!char.IsDigit(password[i]))
+                    throw new ArgumentException(
+                        "كلمة المرور يجب أن تتكون من أرقام فقط.");
+            }
+
+            int minimumDigits = GetMinimumPasswordDigits();
+            if (password.Length < minimumDigits)
+                throw new ArgumentException(
+                    "كلمة المرور يجب ألا تقل عن " + minimumDigits + " رقم.");
+        }
+
+        public void UpdateMinimumPasswordDigits(
+            int managerUserId,
+            string currentPassword,
+            int minimumDigits)
+        {
+            if (managerUserId <= 0)
+                throw new ArgumentException("حساب المدير غير صحيح.");
+            if (string.IsNullOrEmpty(currentPassword))
+                throw new ArgumentException("أدخل كلمة مرور المدير الحالية.");
+            if (minimumDigits < 1 || minimumDigits > 128)
+                throw new ArgumentOutOfRangeException(
+                    nameof(minimumDigits),
+                    "الحد الأدنى يجب أن يكون من 1 إلى 128 رقمًا.");
+
+            using (var connection = new SQLiteConnection(connectionString))
+            {
+                connection.Open();
+                using (var transaction = connection.BeginTransaction())
+                {
+                    try
+                    {
+                        string storedHash;
+                        using (var command = new SQLiteCommand(
+                            @"SELECT PasswordHash
+                              FROM Users
+                              WHERE Id = @Id
+                                AND Role = 'Manager'
+                                AND IsActive = 1
+                              LIMIT 1;",
+                            connection,
+                            transaction))
+                        {
+                            command.Parameters.AddWithValue("@Id", managerUserId);
+                            object result = command.ExecuteScalar();
+                            if (result == null || result == DBNull.Value)
+                                throw new UnauthorizedAccessException(
+                                    "حساب المدير غير موجود أو غير نشط.");
+                            storedHash = Convert.ToString(result);
+                        }
+
+                        if (!passwordHasher.VerifyPassword(currentPassword, storedHash))
+                            throw new UnauthorizedAccessException(
+                                "كلمة مرور المدير الحالية غير صحيحة.");
+
+                        using (var command = new SQLiteCommand(
+                            @"UPDATE PasswordPolicySettings
+                              SET MinimumDigits = @MinimumDigits,
+                                  UpdatedAt = @UpdatedAt
+                              WHERE Id = 1;",
+                            connection,
+                            transaction))
+                        {
+                            command.Parameters.AddWithValue("@MinimumDigits", minimumDigits);
+                            command.Parameters.AddWithValue(
+                                "@UpdatedAt",
+                                DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+                            if (command.ExecuteNonQuery() != 1)
+                                throw new InvalidOperationException(
+                                    "تعذر حفظ سياسة كلمات المرور.");
+                        }
+                        transaction.Commit();
+                    }
+                    catch
+                    {
+                        try { transaction.Rollback(); }
+                        catch { }
+                        throw;
+                    }
+                }
+            }
+
+            auditService.Log(
+                managerUserId,
+                GetUsername(managerUserId),
+                "Update",
+                "PasswordPolicy",
+                managerUserId,
+                "تم ضبط الحد الأدنى لكلمات مرور جميع الحسابات إلى " +
+                minimumDigits + " رقم.");
+        }
+
         public bool CreateUser(
             string username,
             string password,
@@ -88,7 +208,7 @@ namespace Ocore.desktop.Services
             fullName = fullName.Trim();
             role = role.Trim();
 
-            // لا يوجد حد أدنى أو أقصى لطول كلمة المرور.
+            ValidatePassword(password);
 
             if (role != "Manager" &&
                 role != "Pharmacist" &&
@@ -491,6 +611,8 @@ namespace Ocore.desktop.Services
                     "كلمة المرور مطلوبة.");
             }
 
+            ValidatePassword(newPassword);
+
             if (currentUserId == userId)
             {
                 throw new InvalidOperationException(
@@ -583,6 +705,8 @@ namespace Ocore.desktop.Services
                 throw new ArgumentException(
                     "كلمة المرور الجديدة مطلوبة.");
             }
+
+            ValidatePassword(newPassword);
 
             newUsername = newUsername.Trim();
             newFullName = newFullName.Trim();

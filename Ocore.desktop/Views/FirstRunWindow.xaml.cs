@@ -28,12 +28,6 @@ namespace Ocore.desktop.Views
                 return;
             }
 
-            if (password.Length < 10)
-            {
-                MessageBox.Show("كلمة المرور يجب ألا تقل عن 10 أحرف.");
-                return;
-            }
-
             if (password != confirmPassword)
             {
                 MessageBox.Show("كلمتا المرور غير متطابقتين.");

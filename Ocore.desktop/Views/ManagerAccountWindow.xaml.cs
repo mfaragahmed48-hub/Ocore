@@ -36,6 +36,8 @@ namespace Ocore.desktop.Views
 
             UsernameTextBox.Text = manager.Username;
             FullNameTextBox.Text = manager.FullName;
+            MinimumPasswordDigitsTextBox.Text =
+                userService.GetMinimumPasswordDigits().ToString();
         }
 
         private void SaveButton_Click(
@@ -131,6 +133,58 @@ namespace Ocore.desktop.Views
             catch (Exception ex)
             {
                 Ocore.desktop.ErrorDialog.Show("تحديث حساب المدير", ex);
+            }
+        }
+
+        private void SavePasswordPolicyButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            int minimumDigits;
+            if (!int.TryParse(
+                MinimumPasswordDigitsTextBox.Text,
+                out minimumDigits) ||
+                minimumDigits < 1 ||
+                minimumDigits > 128)
+            {
+                MessageBox.Show(
+                    "حدد حدًا أدنى صحيحًا من 1 إلى 128 رقمًا.",
+                    "تنبيه",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            if (string.IsNullOrEmpty(CurrentPasswordBox.Password))
+            {
+                MessageBox.Show(
+                    "أدخل كلمة مرور المدير الحالية لتأكيد حفظ الإعداد.",
+                    "تأكيد الهوية",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            try
+            {
+                userService.UpdateMinimumPasswordDigits(
+                    managerUserId,
+                    CurrentPasswordBox.Password,
+                    minimumDigits);
+
+                MessageBox.Show(
+                    "تم حفظ سياسة كلمات المرور لجميع الحسابات.\\n" +
+                    "يجب أن تتكون كلمات المرور الجديدة من أرقام فقط، " +
+                    "وبحد أدنى " + minimumDigits + " رقم.",
+                    "نجاح",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                Ocore.desktop.ErrorDialog.Show(
+                    "حفظ سياسة كلمات المرور",
+                    ex);
             }
         }
 

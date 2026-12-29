@@ -14,7 +14,7 @@ namespace Ocore.desktop.Data
         private readonly string backupFolder;
 
         // الإصدار 13: إضافة دفتر حسابات الموردين والدفعات وتوزيعاتها.
-        private const int CurrentDatabaseVersion = 13;
+        private const int CurrentDatabaseVersion = 14;
         private const int MaximumBackupCount = 30;
 
         public static string GetStorageRootPath()
@@ -160,8 +160,13 @@ namespace Ocore.desktop.Data
                         !TableExists(connection, "SupplierPaymentAllocations")
                     );
 
+                bool requiresPasswordPolicySchemaRepair =
+                    databaseAlreadyExisted &&
+                    !TableExists(connection, "PasswordPolicySettings");
+
                 bool requiresSchemaRepair =
                     requiresSupplierAccountSchemaRepair ||
+                    requiresPasswordPolicySchemaRepair ||
                     requiresSalesCustomerIdRepair ||
                     requiresCustomerAccountCustomerIdRepair ||
                     requiresProductMaxDiscountRepair ||
@@ -188,6 +193,23 @@ namespace Ocore.desktop.Data
                 InventoryCostLayerSchema.Ensure(connection);
                 SupplierAccountSchema.Ensure(connection);
                 PurchaseReturnSchema.Ensure(connection);
+
+                using (var passwordPolicyCommand = new SQLiteCommand(@"
+                    CREATE TABLE IF NOT EXISTS PasswordPolicySettings (
+                        Id INTEGER PRIMARY KEY CHECK (Id = 1),
+                        MinimumDigits INTEGER NOT NULL DEFAULT 1
+                            CHECK (MinimumDigits BETWEEN 1 AND 128),
+                        UpdatedAt TEXT NOT NULL
+                    );
+
+                    INSERT OR IGNORE INTO PasswordPolicySettings
+                        (Id, MinimumDigits, UpdatedAt)
+                    VALUES
+                        (1, 1, datetime('now', 'localtime'));",
+                    connection))
+                {
+                    passwordPolicyCommand.ExecuteNonQuery();
+                }
                 // ترحيل قاعدة البيانات إلى الإصدار 8:
                 // السماح بوجود عدة كروت أسعار مرتبطة بالدواء الأساسي نفسه.
                 if (currentVersion < 8)
@@ -266,6 +288,15 @@ namespace Ocore.desktop.Data
                     throw new InvalidOperationException(
                         "تعذر إكمال تهيئة قاعدة البيانات: " +
                         "جدول PrinterConfigurations غير موجود.");
+                }
+
+                if (!TableExists(
+                    connection,
+                    "PasswordPolicySettings"))
+                {
+                    throw new InvalidOperationException(
+                        "تعذر إكمال تهيئة قاعدة البيانات: " +
+                        "جدول PasswordPolicySettings غير موجود.");
                 }
                 // ترحيل أكواد الأصناف إلى أكواد رقمية بدون أصفار بادئة.
                 if (currentVersion < 10)
